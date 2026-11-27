@@ -1,0 +1,38 @@
+import { HTTPException } from "hono/http-exception";
+import { AVATAR_MAX_BYTES } from "@planit/shared";
+import { auth } from "../auth";
+import { createRouter } from "../lib/hono";
+import { sniffImageType, storage } from "../lib/storage";
+import { requireAuth } from "../middleware/auth";
+
+export const meRoutes = createRouter()
+  .use(requireAuth)
+  .get("/", (c) => c.json({ user: c.var.user! }))
+
+  .post("/avatar", async (c) => {
+    const user = c.var.user!;
+    const body = await c.req.parseBody();
+    const file = body.file;
+    if (!(file instanceof File)) throw new HTTPException(400, { message: "Missing file" });
+    if (file.size > AVATAR_MAX_BYTES) throw new HTTPException(413, { message: "Image is too large" });
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ext = sniffImageType(bytes);
+    if (!ext) throw new HTTPException(415, { message: "Use a PNG, JPEG or WebP image" });
+
+    const image = await storage.put(`avatars/${user.id}-${crypto.randomUUID()}.${ext}`, bytes);
+    await auth.api.updateUser({ headers: c.req.raw.headers, body: { image } });
+
+    const previous = storage.keyFromUrl(user.image);
+    if (previous) await storage.delete(previous);
+
+    return c.json({ image });
+  })
+
+  .delete("/avatar", async (c) => {
+    const user = c.var.user!;
+    await auth.api.updateUser({ headers: c.req.raw.headers, body: { image: null } });
+    const previous = storage.keyFromUrl(user.image);
+    if (previous) await storage.delete(previous);
+    return c.json({ image: null });
+  });

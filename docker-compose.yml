@@ -1,0 +1,16 @@
+# Local development services. Run with: bun db:up
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: planit
+      POSTGRES_PASSWORD: planit
+      POSTGRES_DB: planit
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:

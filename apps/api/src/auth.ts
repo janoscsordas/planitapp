@@ -1,0 +1,190 @@
+import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { organization, username } from "better-auth/plugins";
+import { and, asc, eq } from "drizzle-orm";
+import { db } from "./db";
+import * as schema from "./db/schema";
+import { env } from "./env";
+import { emails, sendEmailInBackground } from "./lib/email";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  usernameSchema,
+} from "@planit/shared";
+
+const appUrl = (path: string) => new URL(path, env.APP_URL).toString();
+
+/** Organizations would be left without an owner, so owners must delete or hand them over first. */
+async function assertOwnsNoOrganizations(userId: string) {
+  const owned = await db
+    .select({ name: schema.organization.name })
+    .from(schema.member)
+    .innerJoin(schema.organization, eq(schema.member.organizationId, schema.organization.id))
+    .where(and(eq(schema.member.userId, userId), eq(schema.member.role, "owner")));
+  if (owned.length > 0) {
+    throw new APIError("BAD_REQUEST", {
+      message: `Delete or transfer your organizations first: ${owned.map((o) => o.name).join(", ")}`,
+    });
+  }
+}
+
+/**
+ * New GitHub users take their GitHub login as username when it's valid and free.
+ * Otherwise it stays empty and the account-setup page asks for one.
+ */
+async function usernameFromGitHub(login: string): Promise<{ username: string; displayUsername: string } | {}> {
+  if (!usernameSchema.safeParse(login).success) return {};
+  const normalized = login.toLowerCase();
+  const [taken] = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.username, normalized))
+    .limit(1);
+  return taken ? {} : { username: normalized, displayUsername: login };
+}
+
+const github =
+  env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+    ? {
+        github: {
+          clientId: env.GITHUB_CLIENT_ID,
+          clientSecret: env.GITHUB_CLIENT_SECRET,
+          // Only applied when the user is created (sign-ins don't overwrite profile edits).
+          mapProfileToUser: async (profile: { login: string }) => usernameFromGitHub(profile.login),
+        },
+      }
+    : undefined;
+
+if (!github) console.warn("[auth] GITHUB_CLIENT_ID/SECRET not set: GitHub sign-in is disabled.");
+
+export const auth = betterAuth({
+  appName: "PlanitApp",
+  // The API sits behind the same origin as the web app (Vite proxy in dev, Caddy in prod),
+  // so cookies are first-party and OAuth callbacks land on `${APP_URL}/api/auth/callback/*`.
+  baseURL: env.APP_URL,
+  basePath: "/api/auth",
+  secret: env.BETTER_AUTH_SECRET,
+  trustedOrigins: [env.APP_URL],
+
+  database: drizzleAdapter(db, { provider: "pg", schema }),
+
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    minPasswordLength: PASSWORD_MIN_LENGTH,
+    maxPasswordLength: PASSWORD_MAX_LENGTH,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      sendEmailInBackground(emails.resetPassword({ to: user.email, name: user.name, url }));
+    },
+    onPasswordReset: async ({ user }) => {
+      sendEmailInBackground(
+        emails.passwordChanged({ to: user.email, name: user.name, supportUrl: appUrl("/forgot-password") }),
+      );
+    },
+    // Sign-up with an existing email returns a fake success (no account enumeration);
+    // tell the real owner instead.
+    onExistingUserSignUp: async ({ user }) => {
+      sendEmailInBackground(
+        emails.existingAccountSignUp({
+          to: user.email,
+          name: user.name,
+          loginUrl: appUrl("/login"),
+          resetUrl: appUrl("/forgot-password"),
+        }),
+      );
+    },
+  },
+
+  emailVerification: {
+    sendOnSignUp: true,
+    // Signing in unverified re-sends the link (the sign-in itself is still rejected).
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true,
+    // Also used for the second step of an email change: `user.email` is then the NEW address.
+    sendVerificationEmail: async ({ user, url }) => {
+      sendEmailInBackground(emails.verifyEmail({ to: user.email, name: user.name, url }));
+    },
+  },
+
+  socialProviders: { ...github },
+
+  account: {
+    accountLinking: {
+      enabled: true,
+      // GitHub only hands out verified primary emails, so it is safe to link to an existing account.
+      trustedProviders: ["github"],
+    },
+  },
+
+  user: {
+    changeEmail: {
+      enabled: true,
+      // Verified users must first approve the change from their current address.
+      sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+        sendEmailInBackground(emails.changeEmailConfirmation({ to: user.email, name: user.name, newEmail, url }));
+      },
+    },
+    deleteUser: {
+      enabled: true,
+      sendDeleteAccountVerification: async ({ user, url }) => {
+        sendEmailInBackground(emails.deleteAccount({ to: user.email, name: user.name, url }));
+      },
+      // Re-checked here in case ownership changed between the request and the email link click.
+      beforeDelete: async (user) => assertOwnsNoOrganizations(user.id),
+    },
+  },
+
+  plugins: [
+    // Adds `username` (unique, lowercased) and `displayUsername` to users, plus sign-in by username.
+    username({ minUsernameLength: USERNAME_MIN_LENGTH, maxUsernameLength: USERNAME_MAX_LENGTH }),
+    organization({
+      invitationExpiresIn: 60 * 60 * 48,
+      cancelPendingInvitationsOnReInvite: true,
+      requireEmailVerificationOnInvitation: true,
+      sendInvitationEmail: async ({ id, email, role, organization, inviter }) => {
+        sendEmailInBackground(
+          emails.organizationInvitation({
+            to: email,
+            inviterName: inviter.user.name,
+            organizationName: organization.name,
+            role,
+            url: appUrl(`/accept-invitation/${id}`),
+          }),
+        );
+      },
+    }),
+  ],
+
+  hooks: {
+    // Fail the deletion request up front instead of sending a confirmation link that can't work.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/delete-user") return;
+      const session = await getSessionFromCtx(ctx);
+      if (session) await assertOwnsNoOrganizations(session.user.id);
+    }),
+  },
+
+  databaseHooks: {
+    session: {
+      create: {
+        // Start every new session in the user's oldest organization, so the app opens
+        // straight into a workspace instead of an empty state.
+        before: async (session) => {
+          const [first] = await db
+            .select({ organizationId: schema.member.organizationId })
+            .from(schema.member)
+            .where(eq(schema.member.userId, session.userId))
+            .orderBy(asc(schema.member.createdAt))
+            .limit(1);
+          return { data: { ...session, activeOrganizationId: first?.organizationId ?? null } };
+        },
+      },
+    },
+  },
+});
+
+export type Session = typeof auth.$Infer.Session;

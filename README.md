@@ -1,0 +1,100 @@
+# PlanitApp
+
+Realtime task management for small and medium teams. Production: <https://planitapp.hu>
+
+## Stack
+
+| Layer    | Tech                                                                   |
+| -------- | ---------------------------------------------------------------------- |
+| Runtime  | Bun (workspaces, runtime, `Bun.SQL`)                                   |
+| API      | Hono, Better Auth (email/password, GitHub, organizations), Drizzle ORM |
+| Database | PostgreSQL                                                             |
+| Email    | Resend (printed to the console when no API key is set)                 |
+| Web      | React, Vite, TanStack Router + Query, Tailwind CSS v4                  |
+| Shared   | Zod schemas and constants used by both sides (`@planit/shared`)        |
+
+```
+apps/api         Hono API on Bun, mounted at /api (Better Auth at /api/auth)
+apps/web         React SPA
+packages/shared  Zod schemas, roles, helpers
+```
+
+The browser only ever talks to one origin. In development Vite proxies `/api` to the API on
+port 3000; in production a reverse proxy (Caddy) does the same. Auth cookies are therefore
+first-party and there is no CORS to configure.
+
+## Getting started
+
+```sh
+bun install
+cp apps/api/.env.example apps/api/.env   # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
+bun db:up                                # Postgres in Docker (skip if you run your own; set DATABASE_URL)
+bun db:migrate
+bun dev                                  # web on http://localhost:5173, API on :3000
+```
+
+Without `RESEND_API_KEY`, every email (verification, reset links, invitations, …) is printed
+to the API's console, so you can click the links locally.
+
+### GitHub OAuth
+
+Create an OAuth app at <https://github.com/settings/developers>:
+
+- Homepage URL: `http://localhost:5173`
+- Authorization callback URL: `http://localhost:5173/api/auth/callback/github`
+
+For production, create a second OAuth app with the callback URL
+`https://planitapp.hu/api/auth/callback/github` (GitHub allows one callback URL per app).
+
+Put the client ID and secret into `apps/api/.env`. The GitHub button reports an error until both are set.
+
+### Resend
+
+Set `RESEND_API_KEY` and an `EMAIL_FROM` address on a domain you have verified in Resend.
+The default `onboarding@resend.dev` sender only delivers to your own Resend account email.
+For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <noreply@planitapp.hu>`.
+
+## Auth features
+
+- Email/password sign-up with required email verification (auto sign-in after verifying)
+- Sign in with GitHub, plus linking/unlinking GitHub from account settings (accounts with the same email are linked)
+- Forgot/reset password (revokes all sessions, then sends a "password changed" notice)
+- GitHub-only users can add a password through the reset email
+- Change email (approve from the old address, then verify the new one)
+- Change password (signs out other devices)
+- Delete account with email confirmation (blocked while the user owns organizations)
+- Sign-up with an existing email returns the normal response and emails the account owner instead (no account enumeration)
+- Account setup after verification (`/welcome`): name, username, avatar. GitHub sign-ups get
+  their GitHub username when it's free and skip this step
+- Sign in with email or username
+- Avatars: cropped/resized to 256px in the browser, validated by file signature, stored under `UPLOADS_DIR`
+- Onboarding: choose between joining a team (live list of pending invitations, or paste an invite link)
+  and creating an organization
+- Organizations: create, switch, rename, delete, leave
+- Members: invite by email (admin/member), resend or cancel invitations, change roles, remove members
+- Invite links (`/join/<token>`): role, expiry and usage limit; copy and revoke. Only owners can create admin links
+- Each new session starts in the user's oldest organization
+
+## Scripts
+
+| Command            | What it does                                             |
+| ------------------ | -------------------------------------------------------- |
+| `bun dev`          | Run API and web in watch mode                            |
+| `bun typecheck`    | Typecheck every workspace                                |
+| `bun db:up`        | Start the local Postgres container                       |
+| `bun db:generate`  | Generate a SQL migration from the Drizzle schema         |
+| `bun db:migrate`   | Apply migrations                                         |
+| `bun db:studio`    | Open Drizzle Studio                                      |
+
+After changing Better Auth plugins or options that affect the schema, regenerate the
+auth tables with `bun --filter @planit/api auth:generate`, then `bun db:generate`.
+
+## Adding tenant-scoped API routes
+
+Use the `requireOrg` middleware (`apps/api/src/middleware/auth.ts`). It checks that the user
+is a member of the session's active organization and exposes `organizationId` and `role`.
+Filter every query by `organizationId`. `apps/api/src/routes/invite-links.ts` is a complete example.
+
+Chain new routers onto `routes` in `apps/api/src/index.ts`, and they appear on the typed client
+in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap calls in
+`unwrap(...)` to get the typed success body or an `ApiError`.

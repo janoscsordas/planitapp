@@ -1,0 +1,16 @@
+{
+  "name": "planit",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run --parallel dev:api dev:web",
+    "dev:api": "bun --filter '@planit/api' dev",
+    "dev:web": "bun --filter '@planit/web' dev",
+    "build": "bun --filter '*' build",
+    "typecheck": "bun --filter '*' typecheck",
+    "db:up": "docker compose up -d postgres",
+    "db:generate": "bun --filter '@planit/api' db:generate",
+    "db:migrate": "bun --filter '@planit/api' db:migrate",
+    "db:studio": "bun --filter '@planit/api' db:studio"
+  }
+}
