@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { roleLabel } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
 import { refreshAuth, requireSession } from "@/lib/session";
 import { errorMessage } from "@/lib/utils";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert } from "@/components/status-alert";
 
 export const Route = createFileRoute("/_auth/accept-invitation/$invitationId")({
   // Not signed in? Sign in or sign up first, then come back here.
   beforeLoad: ({ context, location }) => requireSession(context.queryClient, location.href),
   loader: async ({ params }) => {
     const { data, error } = await authClient.organization.getInvitation({ query: { id: params.invitationId } });
-    return { invitation: data, error: error ? errorMessage(error, "Invitation not found") : null };
+    return { invitation: data, error: error ? errorMessage(error, "A meghívó nem található") : null };
   },
   component: AcceptInvitationPage,
 });
@@ -26,16 +28,18 @@ function AcceptInvitationPage() {
 
   if (!invitation) {
     return (
-      <Card>
-        <h1 className="text-xl font-semibold">Invitation unavailable</h1>
-        <p className="mt-2 text-sm text-zinc-600">
-          {loadError}. It may have expired, been cancelled, or been sent to a different email address than the one
-          you're signed in with.
-        </p>
-        <Link to="/" className="mt-6 inline-block text-sm font-medium underline">
-          Continue to PlanitApp
+      <AuthPage
+        title="A meghívó nem elérhető"
+        description={
+          <>
+            {loadError}. Lehet, hogy lejárt, visszavonták, vagy nem arra az e-mail-címre szól, amellyel bejelentkeztél.
+          </>
+        }
+      >
+        <Link to="/" className={textLink}>
+          Tovább a PlanitAppba
         </Link>
-      </Card>
+      </AuthPage>
     );
   }
 
@@ -44,13 +48,14 @@ function AcceptInvitationPage() {
     setError(null);
     const { error } = await authClient.organization.acceptInvitation({ invitationId: invitation!.id });
     if (error) {
-      setError(error.message ?? "Could not accept invitation");
+      setError(errorMessage(error, "Nem sikerült elfogadni a meghívót"));
       setPending(null);
       return;
     }
     await authClient.organization.setActive({ organizationId: invitation!.organizationId });
     await refreshAuth(queryClient);
     await navigate({ to: "/dashboard" });
+    toast.success(`Csatlakoztál: ${invitation!.organizationName}`);
   }
 
   async function reject() {
@@ -58,34 +63,34 @@ function AcceptInvitationPage() {
     setError(null);
     const { error } = await authClient.organization.rejectInvitation({ invitationId: invitation!.id });
     if (error) {
-      setError(error.message ?? "Could not decline invitation");
+      setError(errorMessage(error, "Nem sikerült elutasítani a meghívót"));
       setPending(null);
       return;
     }
     await queryClient.invalidateQueries({ queryKey: ["user-invitations"] });
     await navigate({ to: "/" });
+    toast.success("Meghívó elutasítva");
   }
 
   return (
-    <Card>
-      <h1 className="text-xl font-semibold">Join {invitation.organizationName}</h1>
-      <p className="mt-2 text-sm text-zinc-600">
-        {invitation.inviterEmail} invited you to join <strong>{invitation.organizationName}</strong> as{" "}
-        <strong>{invitation.role}</strong>.
-      </p>
-      {error && (
-        <div className="mt-4">
-          <Alert>{error}</Alert>
-        </div>
-      )}
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <Button variant="secondary" onClick={reject} loading={pending === "reject"} disabled={!!pending}>
-          Decline
-        </Button>
-        <Button onClick={accept} loading={pending === "accept"} disabled={!!pending}>
-          Accept
-        </Button>
+    <AuthPage
+      title={`Meghívó: ${invitation.organizationName}`}
+      description={
+        <>
+          {invitation.inviterEmail} meghívott ide: <strong>{invitation.organizationName}</strong> (szerepkör:{" "}
+          <strong>{roleLabel(invitation.role)}</strong>).
+        </>
+      }
+    >
+      {error && <StatusAlert>{error}</StatusAlert>}
+      <div className="grid grid-cols-2 gap-3">
+        <LoadingButton variant="outline" onClick={reject} loading={pending === "reject"} disabled={!!pending}>
+          Elutasítás
+        </LoadingButton>
+        <LoadingButton onClick={accept} loading={pending === "accept"} disabled={!!pending}>
+          Elfogadás
+        </LoadingButton>
       </div>
-    </Card>
+    </AuthPage>
   );
 }

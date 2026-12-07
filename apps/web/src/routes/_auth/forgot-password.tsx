@@ -3,11 +3,13 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { emailSchema } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
+import { errorMessage } from "@/lib/utils";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
-import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { FieldGroup } from "@/components/ui/field";
+import { TextField } from "@/components/form-fields";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert } from "@/components/status-alert";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   component: ForgotPasswordPage,
@@ -29,32 +31,35 @@ function ForgotPasswordPage() {
     setFormError(null);
     const { error } = await authClient.requestPasswordReset({ email: data.email, redirectTo: "/reset-password" });
     setLoading(false);
-    if (error) setFormError(error.message ?? "Could not send reset email");
+    if (error) setFormError(errorMessage(error, "Nem sikerült elküldeni az e-mailt"));
     else setSentTo(data.email);
   }
 
   return (
-    <Card>
-      <h1 className="text-xl font-semibold">Reset your password</h1>
-      <p className="mt-1 mb-6 text-sm text-zinc-500">Enter your email and we'll send you a reset link.</p>
-
+    <AuthPage
+      title="Elfelejtett jelszó"
+      description="Add meg az e-mail-címed, és küldünk egy linket az új jelszó beállításához."
+      footer={
+        <Link to="/login" className={textLink}>
+          Vissza a bejelentkezéshez
+        </Link>
+      }
+    >
       {sentTo ? (
-        <Alert tone="success">
-          If an account exists for <strong>{sentTo}</strong>, a reset link is on its way. It expires in 1 hour.
-        </Alert>
+        <StatusAlert tone="success">
+          Ha van fiók ezzel a címmel (<strong>{sentTo}</strong>), hamarosan megérkezik a link. 1 óráig érvényes.
+        </StatusAlert>
       ) : (
-        <form onSubmit={onSubmit} noValidate className="grid gap-4">
-          {formError && <Alert>{formError}</Alert>}
-          <Field label="Email" name="email" type="email" autoComplete="email" error={errors.email} autoFocus />
-          <Button type="submit" loading={loading}>
-            Send reset link
-          </Button>
+        <form onSubmit={onSubmit} noValidate>
+          <FieldGroup className="gap-5">
+            {formError && <StatusAlert>{formError}</StatusAlert>}
+            <TextField label="E-mail-cím" placeholder="nev@pelda.hu" name="email" type="email" autoComplete="email" error={errors.email} autoFocus />
+            <LoadingButton type="submit" loading={loading}>
+              Link küldése
+            </LoadingButton>
+          </FieldGroup>
         </form>
       )}
-
-      <Link to="/login" className="mt-6 block text-center text-sm text-zinc-500 underline">
-        Back to sign in
-      </Link>
-    </Card>
+    </AuthPage>
   );
 }

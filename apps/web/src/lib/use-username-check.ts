@@ -35,7 +35,7 @@ export function useUsernameCheck(value: string, current?: string | null) {
       const { data } = await authClient.isUsernameAvailable({ username: trimmed });
       if (cancelled) return;
       setStatus(data?.available ? "available" : "taken");
-      setMessage(data?.available ? undefined : "That username is taken");
+      setMessage(data?.available ? undefined : "Ez a felhasználónév már foglalt");
     }, 400);
     return () => {
       cancelled = true;

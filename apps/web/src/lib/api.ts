@@ -26,7 +26,11 @@ type SuccessBody<R> = R extends ClientResponse<infer Body, infer Status, "json">
 /** Unwraps a Hono client response: returns the success body, or throws ApiError with the server's message. */
 export async function unwrap<R extends ClientResponse<unknown, number, "json">>(request: Promise<R>): Promise<SuccessBody<R>> {
   const res = await request;
-  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-  if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code);
+  const body = (await res.json().catch(() => ({}))) as { error?: unknown; code?: string };
+  if (!res.ok) {
+    // Validation failures carry an object instead of a message.
+    const message = typeof body.error === "string" ? body.error : `A kérés nem sikerült (${res.status})`;
+    throw new ApiError(message, res.status, body.code);
+  };
   return body as SuccessBody<R>;
 }

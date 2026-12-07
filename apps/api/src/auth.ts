@@ -7,6 +7,7 @@ import { db } from "./db";
 import * as schema from "./db/schema";
 import { env } from "./env";
 import { emails, sendEmailInBackground } from "./lib/email";
+import { publish, revalidateSockets } from "./realtime/hub";
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -14,6 +15,32 @@ import {
   USERNAME_MIN_LENGTH,
   usernameSchema,
 } from "@planit/shared";
+
+/** Auth endpoints after which somebody may have lost their session or membership. */
+const REVOKING_PATHS = new Set([
+  "/sign-out",
+  "/change-password",
+  "/reset-password",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/delete-user/callback",
+  "/organization/leave",
+  "/organization/remove-member",
+  "/organization/delete",
+]);
+/** Auth endpoints that change what members see about their organization. */
+const ORGANIZATION_PATHS = new Set([
+  "/update-user",
+  "/organization/update",
+  "/organization/leave",
+  "/organization/remove-member",
+  "/organization/update-member-role",
+  "/organization/invite-member",
+  "/organization/cancel-invitation",
+  "/organization/accept-invitation",
+  "/organization/reject-invitation",
+]);
 
 const appUrl = (path: string) => new URL(path, env.APP_URL).toString();
 
@@ -26,7 +53,9 @@ async function assertOwnsNoOrganizations(userId: string) {
     .where(and(eq(schema.member.userId, userId), eq(schema.member.role, "owner")));
   if (owned.length > 0) {
     throw new APIError("BAD_REQUEST", {
-      message: `Delete or transfer your organizations first: ${owned.map((o) => o.name).join(", ")}`,
+      // The web app shows this error's message as is.
+      code: "OWNS_ORGANIZATIONS",
+      message: `Előbb töröld vagy add át a szervezeteidet: ${owned.map((o) => o.name).join(", ")}`,
     });
   }
 }
@@ -165,6 +194,18 @@ export const auth = betterAuth({
       if (ctx.path !== "/delete-user") return;
       const session = await getSessionFromCtx(ctx);
       if (session) await assertOwnsNoOrganizations(session.user.id);
+    }),
+    // Keep realtime connections in step. Done here rather than in organizationHooks, which don't cover leaving.
+    after: createAuthMiddleware(async (ctx) => {
+      const returned: unknown = ctx.context.returned;
+      if (returned instanceof Error) return;
+      if (ORGANIZATION_PATHS.has(ctx.path)) {
+        const session = await getSessionFromCtx(ctx);
+        const invited = (returned as { invitation?: { organizationId?: string } } | null)?.invitation?.organizationId;
+        const organizationId = invited ?? ctx.body?.organizationId ?? session?.session.activeOrganizationId;
+        if (organizationId) publish(organizationId, { type: "organization.changed" });
+      }
+      if (REVOKING_PATHS.has(ctx.path)) await revalidateSockets();
     }),
   },
 

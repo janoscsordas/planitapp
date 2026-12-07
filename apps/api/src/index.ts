@@ -11,6 +11,9 @@ import { meRoutes } from "./routes/me";
 import { uploadRoutes } from "./routes/uploads";
 import { inviteLinkRoutes } from "./routes/invite-links";
 import { joinRoutes } from "./routes/join";
+import { taskRoutes } from "./routes/tasks";
+import { closeAllSockets, startRealtime, websocket, type SocketData } from "./realtime/hub";
+import { upgradeToWebSocket } from "./realtime/upgrade";
 
 const app = new Hono<{ Variables: AuthVariables }>().basePath("/api");
 
@@ -33,24 +36,35 @@ app.use(sessionMiddleware);
 const routes = app
   .route("/me", meRoutes)
   .route("/invite-links", inviteLinkRoutes)
-  .route("/join", joinRoutes);
+  .route("/join", joinRoutes)
+  .route("/tasks", taskRoutes);
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
-  if (err instanceof APIError) return c.json({ error: err.message, code: err.body?.code }, err.statusCode as 400);
+  if (err instanceof APIError) {
+    // Better Auth's messages are English; the web app translates `code`.
+    return c.json({ error: "A művelet nem sikerült", code: err.body?.code }, err.statusCode as 400);
+  }
   console.error(err);
-  return c.json({ error: "Internal server error" }, 500);
+  return c.json({ error: "Szerverhiba történt. Próbáld újra később." }, 500);
 });
 
-app.notFound((c) => c.json({ error: "Not found" }, 404));
+app.notFound((c) => c.json({ error: "Nem található" }, 404));
 
 export type AppType = typeof routes;
 
-const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
+const server = Bun.serve<SocketData>({
+  port: env.PORT,
+  // Upgrades bypass Hono: its middleware would try to add headers to a response that doesn't exist.
+  fetch: (req, server) => (new URL(req.url).pathname === "/api/ws" ? upgradeToWebSocket(req, server) : app.fetch(req)),
+  websocket,
+});
+startRealtime(server);
 console.log(`API listening on http://localhost:${server.port}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
+    closeAllSockets();
     await server.stop();
     await client.close();
     process.exit(0);

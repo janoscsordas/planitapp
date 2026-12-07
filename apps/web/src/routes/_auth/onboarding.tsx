@@ -1,14 +1,21 @@
 import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { createOrgSchema, parseInviteToken, slugify } from "@planit/shared";
+import { toast } from "sonner";
+import { createOrgSchema, parseInviteToken, roleLabel, slugify } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
+import { errorMessage } from "@/lib/utils";
 import { validate, type FieldErrors } from "@/lib/form";
 import { organizationsQuery, refreshAuth, requireSession, userInvitationsQuery } from "@/lib/session";
-import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
+import { ArrowLeftIcon, ChevronRightIcon, MailIcon, PlusIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { FieldGroup } from "@/components/ui/field";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { TextField } from "@/components/form-fields";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert } from "@/components/status-alert";
 
 export const Route = createFileRoute("/_auth/onboarding")({
   beforeLoad: async ({ context, location }) => ({ session: await requireSession(context.queryClient, location.href) }),
@@ -22,50 +29,71 @@ function OnboardingPage() {
   const { data: orgs = [] } = useQuery(organizationsQuery);
   const [step, setStep] = useState<Step>("choose");
 
+  if (step === "join") return <JoinStep email={session.user.email} onBack={() => setStep("choose")} />;
+  if (step === "create") return <CreateStep onBack={() => setStep("choose")} />;
+
   return (
-    <div className="grid gap-4">
-      {step === "choose" && (
-        <>
-          <div className="mb-2 text-center">
-            <h1 className="text-xl font-semibold">Welcome, {session.user.name.split(" ")[0]}!</h1>
-            <p className="mt-1 text-sm text-zinc-500">How do you want to get started?</p>
-          </div>
-          <ChoiceButton title="Join a team" description="Accept an invitation or use an invite link from a teammate." onClick={() => setStep("join")} />
-          <ChoiceButton title="Create an organization" description="Start fresh and invite your team." onClick={() => setStep("create")} />
-          {orgs.length > 0 && (
-            <Link to="/dashboard" className="text-center text-sm text-zinc-500 underline">
-              Back to the app
-            </Link>
-          )}
-        </>
-      )}
-      {step === "join" && <JoinStep email={session.user.email} onBack={() => setStep("choose")} />}
-      {step === "create" && <CreateStep onBack={() => setStep("choose")} />}
-    </div>
+    <AuthPage
+      title={`Üdv, ${session.user.name}!`}
+      description="Hogyan szeretnél kezdeni?"
+      footer={
+        orgs.length > 0 && (
+          <Link to="/dashboard" className={textLink}>
+            Vissza az alkalmazásba
+          </Link>
+        )
+      }
+    >
+      <ChoiceButton
+        icon={UsersIcon}
+        title="Csatlakozás egy csapathoz"
+        description="Fogadj el egy meghívót, vagy használj meghívólinket."
+        onClick={() => setStep("join")}
+      />
+      <ChoiceButton
+        icon={PlusIcon}
+        title="Szervezet létrehozása"
+        description="Kezdj tiszta lappal, és hívd meg a csapatod."
+        onClick={() => setStep("create")}
+      />
+    </AuthPage>
   );
 }
 
-function ChoiceButton({ title, description, onClick }: { title: string; description: string; onClick: () => void }) {
+function ChoiceButton({
+  icon: Icon,
+  title,
+  description,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  onClick: () => void;
+}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group rounded-xl border border-zinc-200 bg-white p-5 text-left shadow-sm transition hover:border-zinc-400 focus-visible:outline-2 focus-visible:outline-zinc-900"
-    >
-      <span className="flex items-center justify-between font-semibold">
-        {title}
-        <span className="text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-zinc-900">→</span>
-      </span>
-      <span className="mt-1 block text-sm text-zinc-500">{description}</span>
-    </button>
+    <Item variant="outline" asChild className="w-full flex-nowrap text-left hover:border-brand/50 hover:bg-accent/50">
+      <button type="button" onClick={onClick}>
+        <ItemMedia variant="icon">
+          <Icon className="text-brand" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>{title}</ItemTitle>
+          <ItemDescription>{description}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <ChevronRightIcon className="size-4 text-muted-foreground" />
+        </ItemActions>
+      </button>
+    </Item>
   );
 }
 
 function BackButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="mb-4 text-sm text-zinc-500 hover:text-zinc-900">
-      ← Back
-    </button>
+    <Button type="button" variant="ghost" size="sm" onClick={onClick} className="mb-4 -ml-2.5 justify-self-start text-muted-foreground">
+      <ArrowLeftIcon /> Vissza
+    </Button>
   );
 }
 
@@ -79,57 +107,69 @@ function JoinStep({ email, onBack }: { email: string; onBack: () => void }) {
   function openLink(e: React.FormEvent) {
     e.preventDefault();
     const token = parseInviteToken(link);
-    if (!token) return setLinkError("That doesn't look like an invite link");
+    if (!token) return setLinkError("Ez nem tűnik meghívólinknek");
     void navigate({ to: "/join/$token", params: { token } });
   }
 
   return (
-    <Card>
+    <div className="grid">
       <BackButton onClick={onBack} />
-      <h1 className="text-xl font-semibold">Join a team</h1>
+      <AuthPage title="Csatlakozás egy csapathoz">
+        <h2 className="text-sm font-medium">Meghívóid</h2>
+        {invitations.data && invitations.data.length > 0 ? (
+          <ItemGroup className="gap-2">
+            {invitations.data.map((inv) => (
+              <div key={inv.id} role="listitem">
+                <Item variant="outline" size="sm" asChild>
+                  <Link to="/accept-invitation/$invitationId" params={{ invitationId: inv.id }}>
+                    <ItemContent>
+                      <ItemTitle>
+                        {"organizationName" in inv && typeof inv.organizationName === "string" ? inv.organizationName : "Egy szervezet"}
+                      </ItemTitle>
+                      <ItemDescription>{roleLabel(inv.role)}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      Megnyitás <ChevronRightIcon className="size-4" />
+                    </ItemActions>
+                  </Link>
+                </Item>
+              </div>
+            ))}
+          </ItemGroup>
+        ) : (
+          <Empty className="border p-6 md:p-6">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MailIcon />
+              </EmptyMedia>
+              <EmptyTitle>Még nincs meghívód</EmptyTitle>
+              <EmptyDescription>
+                Kérj meghívót a csapatod adminisztrátorától erre a címre: <strong className="text-foreground">{email}</strong>. Itt fog megjelenni.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
 
-      <h2 className="mt-6 text-sm font-semibold">Your invitations</h2>
-      {invitations.data && invitations.data.length > 0 ? (
-        <ul className="mt-2 grid gap-2">
-          {invitations.data.map((inv) => (
-            <li key={inv.id}>
-              <Link
-                to="/accept-invitation/$invitationId"
-                params={{ invitationId: inv.id }}
-                className="flex items-center justify-between rounded-lg border border-zinc-200 px-3 py-2 text-sm hover:bg-zinc-50"
-              >
-                <span>
-                  {"organizationName" in inv && typeof inv.organizationName === "string" ? inv.organizationName : "An organization"}
-                  <span className="text-zinc-500"> · {inv.role}</span>
-                </span>
-                <span className="font-medium">View →</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-2 rounded-lg bg-zinc-50 px-3 py-3 text-sm text-zinc-600">
-          No invitations yet. Ask a team admin to invite <strong>{email}</strong>. It'll show up here automatically.
-        </p>
-      )}
-
-      <h2 className="mt-6 text-sm font-semibold">Have an invite link?</h2>
-      <form onSubmit={openLink} noValidate className="mt-2 grid gap-3">
-        <Field
-          label="Invite link"
-          value={link}
-          onChange={(e) => {
-            setLink(e.target.value);
-            setLinkError(undefined);
-          }}
-          error={linkError}
-          placeholder="https://planitapp.hu/join/…"
-        />
-        <Button type="submit" variant="secondary" disabled={!link.trim()}>
-          Open link
-        </Button>
-      </form>
-    </Card>
+        <h2 className="mt-3 text-sm font-medium">Van meghívólinked?</h2>
+        <form onSubmit={openLink} noValidate>
+          <FieldGroup className="gap-5">
+            <TextField
+              label="Meghívólink"
+              value={link}
+              onChange={(e) => {
+                setLink(e.target.value);
+                setLinkError(undefined);
+              }}
+              error={linkError}
+              placeholder="https://planitapp.hu/join/…"
+            />
+            <Button type="submit" variant="outline" disabled={!link.trim()}>
+              Link megnyitása
+            </Button>
+          </FieldGroup>
+        </form>
+      </AuthPage>
+    </div>
   );
 }
 
@@ -155,45 +195,48 @@ function CreateStep({ onBack }: { onBack: () => void }) {
     const { error } = await authClient.organization.create(data);
     setLoading(false);
     if (error) {
-      setFormError(error.message ?? "Could not create organization");
+      setFormError(errorMessage(error, "Nem sikerült létrehozni a szervezetet"));
       return;
     }
     await refreshAuth(queryClient);
     await navigate({ to: "/dashboard" });
+    toast.success(`Szervezet létrehozva: ${data.name}`);
   }
 
   return (
-    <Card>
+    <div className="grid">
       <BackButton onClick={onBack} />
-      <h1 className="text-xl font-semibold">Create an organization</h1>
-      <p className="mt-1 mb-6 text-sm text-zinc-500">Organizations hold your team's projects, tasks and chats.</p>
-      <form onSubmit={onSubmit} noValidate className="grid gap-4">
-        {formError && <Alert>{formError}</Alert>}
-        <Field
-          label="Name"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            if (!slugTouched) setSlug(slugify(e.target.value));
-          }}
-          error={errors.name}
-          placeholder="Acme Inc."
-          autoFocus
-        />
-        <Field
-          label="URL slug"
-          value={slug}
-          onChange={(e) => {
-            setSlugTouched(true);
-            setSlug(e.target.value);
-          }}
-          error={errors.slug}
-          placeholder="acme"
-        />
-        <Button type="submit" loading={loading}>
-          Create organization
-        </Button>
-      </form>
-    </Card>
+      <AuthPage title="Szervezet létrehozása" description="A csapatod közös helye a feladatoknak, hibajegyeknek és a chatnek.">
+        <form onSubmit={onSubmit} noValidate>
+          <FieldGroup className="gap-5">
+            {formError && <StatusAlert>{formError}</StatusAlert>}
+            <TextField
+              label="Név"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!slugTouched) setSlug(slugify(e.target.value));
+              }}
+              error={errors.name}
+              placeholder="Minta Kft."
+              autoFocus
+            />
+            <TextField
+              label="URL-azonosító"
+              value={slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlug(e.target.value);
+              }}
+              error={errors.slug}
+              placeholder="minta"
+            />
+            <LoadingButton type="submit" loading={loading}>
+              Szervezet létrehozása
+            </LoadingButton>
+          </FieldGroup>
+        </form>
+      </AuthPage>
+    </div>
   );
 }

@@ -2,16 +2,20 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
+import { toast } from "sonner";
 import { PASSWORD_MIN_LENGTH, emailSchema, passwordSchema, profileSetupSchema } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
+import { errorMessage } from "@/lib/utils";
 import { useActiveOrg } from "@/lib/org";
 import { useUsernameCheck } from "@/lib/use-username-check";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
-import { Card, CardHeader } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
-import { AvatarPicker } from "@/components/avatar";
+import { SectionBody, SectionCard, SectionFooter } from "@/components/section-card";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { PasswordField, TextField } from "@/components/form-fields";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert, type Status } from "@/components/status-alert";
+import { AvatarPicker } from "@/components/user-avatar";
 
 const accountsQuery = queryOptions({
   queryKey: ["accounts"],
@@ -27,12 +31,6 @@ export const Route = createFileRoute("/_app/settings")({
   component: AccountSettingsPage,
 });
 
-type Status = { tone: "error" | "success" | "info"; text: string } | null;
-
-function StatusAlert({ status }: { status: Status }) {
-  return status ? <Alert tone={status.tone}>{status.text}</Alert> : null;
-}
-
 function AccountSettingsPage() {
   const { data: accounts = [] } = useQuery(accountsQuery);
   const hasPassword = accounts.some((a) => a.providerId === "credential");
@@ -40,7 +38,7 @@ function AccountSettingsPage() {
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold">Account</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Fiók</h1>
       <ProfileCard />
       <EmailCard />
       {hasPassword ? <ChangePasswordCard /> : <SetPasswordCard />}
@@ -56,7 +54,6 @@ function ProfileCard() {
   const [name, setName] = useState(session.user.name);
   const [username, setUsername] = useState(session.user.displayUsername ?? session.user.username ?? "");
   const check = useUsernameCheck(username, session.user.username);
-  const [status, setStatus] = useState<Status>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
 
@@ -74,37 +71,46 @@ function ProfileCard() {
       ...(usernameChanged ? { username: data.username, displayUsername: data.username } : {}),
     });
     setLoading(false);
-    if (error?.code === "USERNAME_IS_ALREADY_TAKEN") return setErrors({ username: "That username is taken" });
-    setStatus(error ? { tone: "error", text: error.message ?? "Could not save" } : { tone: "success", text: "Saved" });
-    if (!error) await queryClient.invalidateQueries({ queryKey: ["session"] });
+    if (error?.code === "USERNAME_IS_ALREADY_TAKEN") return setErrors({ username: "Ez a felhasználónév már foglalt" });
+    if (error) {
+      toast.error(errorMessage(error, "Nem sikerült menteni a profilod"));
+      return;
+    }
+    toast.success("Profil mentve");
+    await queryClient.invalidateQueries({ queryKey: ["session"] });
   }
 
   return (
-    <Card>
-      <CardHeader title="Profile" />
-      <form onSubmit={onSubmit} noValidate className="grid max-w-md gap-4">
-        <StatusAlert status={status} />
-        <AvatarPicker
-          name={session.user.name}
-          image={session.user.image}
-          onChange={() => queryClient.invalidateQueries({ queryKey: ["session"] })}
-        />
-        <Field label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} autoComplete="name" />
-        <Field
-          label="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          error={errors.username ?? (check.status === "taken" || check.status === "invalid" ? check.message : undefined)}
-          hint={check.status === "checking" ? "Checking…" : "You can also sign in with your username."}
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-        <Button type="submit" loading={loading} disabled={check.status === "checking"} className="justify-self-start">
-          Save
-        </Button>
+    <SectionCard title="Profil">
+      <form onSubmit={onSubmit} noValidate>
+        <SectionBody>
+          <div className="grid max-w-md gap-5">
+            <AvatarPicker
+              name={session.user.name}
+              image={session.user.image}
+              onChange={() => queryClient.invalidateQueries({ queryKey: ["session"] })}
+            />
+            <TextField label="Teljes név" placeholder="Kovács Anna" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} autoComplete="name" />
+            <TextField
+              label="Felhasználónév"
+              placeholder="kovacsanna"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              error={errors.username ?? (check.status === "taken" || check.status === "invalid" ? check.message : undefined)}
+              hint={check.status === "checking" ? "Ellenőrzés…" : "A felhasználóneveddel is bejelentkezhetsz."}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          </div>
+        </SectionBody>
+        <SectionFooter>
+          <LoadingButton type="submit" loading={loading} disabled={check.status === "checking"}>
+            Mentés
+          </LoadingButton>
+        </SectionFooter>
       </form>
-    </Card>
+    </SectionCard>
   );
 }
 
@@ -121,7 +127,7 @@ function EmailCard() {
     setErrors(errors ?? {});
     if (!data) return;
     if (data.newEmail === session.user.email) {
-      setErrors({ newEmail: "That's already your email" });
+      setErrors({ newEmail: "Már most is ez az e-mail-címed" });
       return;
     }
     setLoading(true);
@@ -131,46 +137,50 @@ function EmailCard() {
     });
     setLoading(false);
     if (error) {
-      setStatus({ tone: "error", text: error.message ?? "Could not change email" });
+      toast.error(errorMessage(error, "Nem sikerült módosítani az e-mail-címet"));
       return;
     }
     form.reset();
     setStatus({
       tone: "info",
       text: session.user.emailVerified
-        ? `Check ${session.user.email} to approve the change. We'll then send a verification link to ${data.newEmail}.`
-        : `Check ${data.newEmail} for a verification link.`,
+        ? `Jóváhagyó linket küldtünk a jelenlegi címedre (${session.user.email}). Miután jóváhagytad, megerősítő linket küldünk az új címre (${data.newEmail}).`
+        : `Megerősítő linket küldtünk ide: ${data.newEmail}`,
     });
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Email"
-        description={
-          <>
-            Current: <strong className="text-zinc-700">{session.user.email}</strong>{" "}
-            {session.user.emailVerified ? "· verified" : "· not verified"}
-          </>
-        }
-      />
-      <form onSubmit={onSubmit} noValidate className="grid max-w-md gap-4">
-        <StatusAlert status={status} />
-        <Field label="New email" name="newEmail" type="email" autoComplete="email" error={errors.newEmail} />
-        <Button type="submit" loading={loading} className="justify-self-start">
-          Change email
-        </Button>
+    <SectionCard
+      title="E-mail-cím"
+      description={
+        <>
+          Jelenlegi: <strong className="font-medium text-foreground">{session.user.email}</strong>{" "}
+          {session.user.emailVerified ? "· megerősítve" : "· nincs megerősítve"}
+        </>
+      }
+    >
+      <form onSubmit={onSubmit} noValidate>
+        <SectionBody>
+          <div className="grid max-w-md gap-5">
+            {status && <StatusAlert tone={status.tone}>{status.text}</StatusAlert>}
+            <TextField label="Új e-mail-cím" placeholder="nev@pelda.hu" name="newEmail" type="email" autoComplete="email" error={errors.newEmail} />
+          </div>
+        </SectionBody>
+        <SectionFooter>
+          <LoadingButton type="submit" loading={loading}>
+            E-mail-cím módosítása
+          </LoadingButton>
+        </SectionFooter>
       </form>
-    </Card>
+    </SectionCard>
   );
 }
 
 const changePasswordSchema = z
-  .object({ currentPassword: z.string().min(1, "Enter your current password"), newPassword: passwordSchema, confirm: z.string() })
-  .refine((v) => v.newPassword === v.confirm, { path: ["confirm"], message: "Passwords don't match" });
+  .object({ currentPassword: z.string().min(1, "Add meg a jelenlegi jelszavad"), newPassword: passwordSchema, confirm: z.string() })
+  .refine((v) => v.newPassword === v.confirm, { path: ["confirm"], message: "A két jelszó nem egyezik" });
 
 function ChangePasswordCard() {
-  const [status, setStatus] = useState<Status>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
 
@@ -188,33 +198,36 @@ function ChangePasswordCard() {
     });
     setLoading(false);
     if (error) {
-      setStatus({ tone: "error", text: error.message ?? "Could not change password" });
+      toast.error(errorMessage(error, "Nem sikerült módosítani a jelszót"));
       return;
     }
     form.reset();
-    setStatus({ tone: "success", text: "Password changed. Other devices have been signed out." });
+    toast.success("Jelszó módosítva", { description: "A többi eszközödön kijelentkeztettünk." });
   }
 
   return (
-    <Card>
-      <CardHeader title="Password" />
-      <form onSubmit={onSubmit} noValidate className="grid max-w-md gap-4">
-        <StatusAlert status={status} />
-        <Field label="Current password" name="currentPassword" type="password" autoComplete="current-password" error={errors.currentPassword} />
-        <Field
-          label="New password"
-          name="newPassword"
-          type="password"
-          autoComplete="new-password"
-          error={errors.newPassword}
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters`}
-        />
-        <Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" error={errors.confirm} />
-        <Button type="submit" loading={loading} className="justify-self-start">
-          Change password
-        </Button>
+    <SectionCard title="Jelszó">
+      <form onSubmit={onSubmit} noValidate>
+        <SectionBody>
+          <div className="grid max-w-md gap-5">
+            <PasswordField label="Jelenlegi jelszó" name="currentPassword" autoComplete="current-password" error={errors.currentPassword} />
+            <PasswordField
+              label="Új jelszó"
+              name="newPassword"
+              autoComplete="new-password"
+              error={errors.newPassword}
+              hint={`Legalább ${PASSWORD_MIN_LENGTH} karakter`}
+            />
+            <PasswordField label="Új jelszó még egyszer" name="confirm" autoComplete="new-password" error={errors.confirm} />
+          </div>
+        </SectionBody>
+        <SectionFooter>
+          <LoadingButton type="submit" loading={loading}>
+            Jelszó módosítása
+          </LoadingButton>
+        </SectionFooter>
       </form>
-    </Card>
+    </SectionCard>
   );
 }
 
@@ -225,85 +238,81 @@ function SetPasswordCard() {
   const [loading, setLoading] = useState(false);
 
   return (
-    <Card>
-      <CardHeader title="Password" description="You sign in with GitHub. Add a password to also sign in with your email." />
-      <div className="grid max-w-md gap-4">
-        <StatusAlert status={status} />
-        <Button
-          variant="secondary"
+    <SectionCard title="Jelszó" description="GitHub-fiókkal jelentkezel be. Állíts be jelszót, hogy e-mail-címmel is be tudj lépni.">
+      <SectionBody>
+        {status && <StatusAlert tone={status.tone}>{status.text}</StatusAlert>}
+        <LoadingButton
+          variant="outline"
           loading={loading}
           className="justify-self-start"
           onClick={async () => {
             setLoading(true);
             const { error } = await authClient.requestPasswordReset({ email: session.user.email, redirectTo: "/reset-password" });
             setLoading(false);
-            setStatus(
-              error
-                ? { tone: "error", text: error.message ?? "Could not send email" }
-                : { tone: "info", text: `We sent a link to ${session.user.email} to set your password.` },
-            );
+            if (error) toast.error(errorMessage(error, "Nem sikerült elküldeni az e-mailt"));
+            else setStatus({ tone: "info", text: `Elküldtük a jelszó beállításához szükséges linket ide: ${session.user.email}` });
           }}
         >
-          Email me a link to set a password
-        </Button>
-      </div>
-    </Card>
+          Jelszóbeállító link kérése
+        </LoadingButton>
+      </SectionBody>
+    </SectionCard>
   );
 }
 
 function ConnectionsCard({ githubAccountId, canUnlink }: { githubAccountId?: string; canUnlink: boolean }) {
   const githubLinked = !!githubAccountId;
   const { queryClient } = Route.useRouteContext();
-  const [status, setStatus] = useState<Status>(null);
   const [loading, setLoading] = useState(false);
 
   return (
-    <Card>
-      <CardHeader title="Connected accounts" />
-      <div className="grid max-w-md gap-4">
-        <StatusAlert status={status} />
-        <div className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-3">
-          <div>
-            <p className="text-sm font-medium">GitHub</p>
-            <p className="text-xs text-zinc-500">{githubLinked ? "Connected" : "Not connected"}</p>
-          </div>
-          {githubLinked ? (
-            <Button
-              variant="secondary"
-              className="h-8"
-              loading={loading}
-              disabled={!canUnlink}
-              title={canUnlink ? undefined : "Add a password first so you can still sign in"}
-              onClick={async () => {
-                setLoading(true);
-                const { error } = await authClient.unlinkAccount({ accountId: githubAccountId! });
-                setLoading(false);
-                if (error) setStatus({ tone: "error", text: error.message ?? "Could not disconnect" });
-                await queryClient.invalidateQueries({ queryKey: ["accounts"] });
-              }}
-            >
-              Disconnect
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              className="h-8"
-              loading={loading}
-              onClick={async () => {
-                setLoading(true);
-                const { error } = await authClient.linkSocial({ provider: "github", callbackURL: "/settings" });
-                if (error) {
+    <SectionCard title="Összekapcsolt fiókok">
+      <SectionBody>
+        <Item variant="outline" size="sm">
+          <ItemContent>
+            <ItemTitle>GitHub</ItemTitle>
+            <ItemDescription>{githubLinked ? "Összekapcsolva" : "Nincs összekapcsolva"}</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            {githubLinked ? (
+              <LoadingButton
+                variant="outline"
+                size="sm"
+                loading={loading}
+                disabled={!canUnlink}
+                title={canUnlink ? undefined : "Előbb állíts be jelszót, hogy később is be tudj lépni"}
+                onClick={async () => {
+                  setLoading(true);
+                  const { error } = await authClient.unlinkAccount({ accountId: githubAccountId! });
                   setLoading(false);
-                  setStatus({ tone: "error", text: error.message ?? "GitHub is not available" });
-                }
-              }}
-            >
-              Connect
-            </Button>
-          )}
-        </div>
-      </div>
-    </Card>
+                  if (error) toast.error(errorMessage(error, "Nem sikerült leválasztani a GitHub-fiókot"));
+                  else toast.success("GitHub-fiók leválasztva");
+                  await queryClient.invalidateQueries({ queryKey: ["accounts"] });
+                }}
+              >
+                Leválasztás
+              </LoadingButton>
+            ) : (
+              <LoadingButton
+                variant="outline"
+                size="sm"
+                loading={loading}
+                onClick={async () => {
+                  setLoading(true);
+                  const { error } = await authClient.linkSocial({ provider: "github", callbackURL: "/settings" });
+                  if (error) {
+                    setLoading(false);
+                    toast.error(errorMessage(error, "A GitHub most nem érhető el"));
+                  }
+                }}
+              >
+                Összekapcsolás
+              </LoadingButton>
+            )}
+          </ItemActions>
+        </Item>
+      </SectionBody>
+    </SectionCard>
   );
 }
 
@@ -313,32 +322,31 @@ function DeleteAccountCard() {
   const [loading, setLoading] = useState(false);
 
   return (
-    <Card className="border-red-200">
-      <CardHeader
-        title="Delete account"
-        description="Permanently delete your account. You must delete or transfer any organization you own first."
-      />
-      <div className="grid max-w-md gap-4">
-        <StatusAlert status={status} />
-        <Button
-          variant="danger"
-          loading={loading}
-          className="justify-self-start"
-          onClick={async () => {
-            if (!confirm("Delete your account? We'll email you a confirmation link.")) return;
+    <SectionCard
+      danger
+      title="Fiók törlése"
+      description="Véglegesen törli a fiókodat. Előbb töröld vagy add át a tulajdonodban lévő szervezeteket."
+    >
+      <SectionBody>
+        {status && <StatusAlert tone={status.tone}>{status.text}</StatusAlert>}
+        <ConfirmDialog
+          title="Törlöd a fiókodat?"
+          description="E-mailben küldünk egy megerősítő linket. A fiókod a link megnyitásakor törlődik."
+          confirmLabel="Fiók törlése"
+          trigger={
+            <LoadingButton variant="destructive" loading={loading} className="justify-self-start">
+              Fiók törlése
+            </LoadingButton>
+          }
+          onConfirm={async () => {
             setLoading(true);
             const { error } = await authClient.deleteUser({ callbackURL: "/account-deleted" });
             setLoading(false);
-            setStatus(
-              error
-                ? { tone: "error", text: error.message ?? "Could not delete account" }
-                : { tone: "info", text: `Check ${session.user.email} to confirm the deletion.` },
-            );
+            if (error) toast.error(errorMessage(error, "Nem sikerült törölni a fiókot"));
+            else setStatus({ tone: "info", text: `A törlés megerősítéséhez nyisd meg a linket, amelyet ide küldtünk: ${session.user.email}` });
           }}
-        >
-          Delete account
-        </Button>
-      </div>
-    </Card>
+        />
+      </SectionBody>
+    </SectionCard>
   );
 }

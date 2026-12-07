@@ -92,9 +92,20 @@ auth tables with `bun --filter @planit/api auth:generate`, then `bun db:generate
 ## Adding tenant-scoped API routes
 
 Use the `requireOrg` middleware (`apps/api/src/middleware/auth.ts`). It checks that the user
-is a member of the session's active organization and exposes `organizationId` and `role`.
+is a member of the organization (the `X-Organization-Id` header, or else the session's active one) and exposes `organizationId` and `role`.
 Filter every query by `organizationId`. `apps/api/src/routes/invite-links.ts` is a complete example.
 
 Chain new routers onto `routes` in `apps/api/src/index.ts`, and they appear on the typed client
 in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap calls in
 `unwrap(...)` to get the typed success body or an `ApiError`.
+
+## Realtime
+
+Each signed-in tab holds one WebSocket to `/api/ws?organizationId=…`, subscribed to that organization.
+It only carries server-to-client events (`packages/shared/src/realtime.ts`); all writes go through HTTP.
+
+To make a feature live: add an event type there, call `publish(organizationId, event)`
+(`apps/api/src/realtime/hub.ts`) after the change is committed, and handle it in `apps/web/src/lib/realtime.ts`.
+
+Sockets are closed when the user signs out, leaves or is removed. Broadcasting is in-memory, so running
+more than one API process would need a shared channel such as Redis or Postgres `LISTEN/NOTIFY`.

@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { toast } from "sonner";
 import { PASSWORD_MIN_LENGTH, passwordSchema } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
+import { errorMessage } from "@/lib/utils";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
 import { refreshAuth } from "@/lib/session";
-import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { FieldGroup } from "@/components/ui/field";
+import { PasswordField } from "@/components/form-fields";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert } from "@/components/status-alert";
 
 const schema = z
   .object({ password: passwordSchema, confirm: z.string() })
-  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Passwords don't match" });
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "A két jelszó nem egyezik" });
 
 /** Reached from the reset email: Better Auth redirects here with ?token=… (or ?error=INVALID_TOKEN). */
 export const Route = createFileRoute("/_auth/reset-password")({
@@ -30,13 +33,11 @@ function ResetPasswordPage() {
 
   if (!token || linkError) {
     return (
-      <Card>
-        <h1 className="text-xl font-semibold">Link expired</h1>
-        <p className="mt-2 text-sm text-zinc-600">This reset link is invalid or has expired.</p>
-        <Link to="/forgot-password" className="mt-6 inline-block text-sm font-medium underline">
-          Request a new link
+      <AuthPage title="A link lejárt" description="Ez a jelszó-beállító link érvénytelen vagy lejárt.">
+        <Link to="/forgot-password" className={textLink}>
+          Új link kérése
         </Link>
-      </Card>
+      </AuthPage>
     );
   }
 
@@ -51,34 +52,34 @@ function ResetPasswordPage() {
     const { error } = await authClient.resetPassword({ newPassword: data.password, token });
     setLoading(false);
     if (error) {
-      setFormError(error.message ?? "Could not reset password");
+      setFormError(errorMessage(error, "Nem sikerült beállítani az új jelszót"));
       return;
     }
     // All sessions were revoked as part of the reset.
     await refreshAuth(queryClient);
     await navigate({ to: "/login" });
+    toast.success("Jelszó módosítva", { description: "Jelentkezz be az új jelszavaddal." });
   }
 
   return (
-    <Card>
-      <h1 className="text-xl font-semibold">Choose a new password</h1>
-      <p className="mt-1 mb-6 text-sm text-zinc-500">You'll be signed out everywhere and can sign in with it right away.</p>
-      <form onSubmit={onSubmit} noValidate className="grid gap-4">
-        {formError && <Alert>{formError}</Alert>}
-        <Field
-          label="New password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          error={errors.password}
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters`}
-          autoFocus
-        />
-        <Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" error={errors.confirm} />
-        <Button type="submit" loading={loading}>
-          Reset password
-        </Button>
+    <AuthPage title="Új jelszó beállítása" description="Mindenhol kijelentkeztetünk, utána az új jelszóval léphetsz be.">
+      <form onSubmit={onSubmit} noValidate>
+        <FieldGroup className="gap-5">
+          {formError && <StatusAlert>{formError}</StatusAlert>}
+          <PasswordField
+            label="Új jelszó"
+            name="password"
+            autoComplete="new-password"
+            error={errors.password}
+            hint={`Legalább ${PASSWORD_MIN_LENGTH} karakter`}
+            autoFocus
+          />
+          <PasswordField label="Új jelszó még egyszer" name="confirm" autoComplete="new-password" error={errors.confirm} />
+          <LoadingButton type="submit" loading={loading}>
+            Jelszó mentése
+          </LoadingButton>
+        </FieldGroup>
       </form>
-    </Card>
+    </AuthPage>
   );
 }

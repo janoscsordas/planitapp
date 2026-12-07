@@ -5,6 +5,7 @@ import { auth } from "../auth";
 import { db } from "../db";
 import { inviteLink, member, organization } from "../db/schema";
 import { createRouter } from "../lib/hono";
+import { publish } from "../realtime/hub";
 import { requireAuth } from "../middleware/auth";
 import { inviteLinkProblem } from "./invite-links";
 
@@ -98,5 +99,7 @@ export const joinRoutes = createRouter()
       throw err;
     }
 
+    publish(link.organizationId, { type: "organization.changed" });
+    publish(link.organizationId, { type: "invite-links.changed" }); // its use count
     return c.json({ organizationId: link.organizationId, alreadyMember: false }, 200);
   });

@@ -2,19 +2,19 @@ import { z } from "zod";
 import { INVITABLE_ROLES } from "./auth";
 
 export const INVITE_LINK_EXPIRY_OPTIONS = [
-  { value: "1", label: "1 day" },
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "never", label: "Never" },
+  { value: "1", label: "1 nap" },
+  { value: "7", label: "7 nap" },
+  { value: "30", label: "30 nap" },
+  { value: "never", label: "Soha" },
 ] as const;
 
 export const INVITE_LINK_MAX_USES_OPTIONS = [
-  { value: "unlimited", label: "No limit" },
-  { value: "1", label: "1 use" },
-  { value: "5", label: "5 uses" },
-  { value: "10", label: "10 uses" },
-  { value: "25", label: "25 uses" },
-  { value: "100", label: "100 uses" },
+  { value: "unlimited", label: "Korlátlan" },
+  { value: "1", label: "1 használat" },
+  { value: "5", label: "5 használat" },
+  { value: "10", label: "10 használat" },
+  { value: "25", label: "25 használat" },
+  { value: "100", label: "100 használat" },
 ] as const;
 
 export const createInviteLinkSchema = z.object({
@@ -27,10 +27,10 @@ export const createInviteLinkSchema = z.object({
 export type CreateInviteLinkInput = z.infer<typeof createInviteLinkSchema>;
 
 export const INVITE_LINK_ERRORS = {
-  not_found: "This invite link doesn't exist.",
-  revoked: "This invite link has been revoked.",
-  expired: "This invite link has expired.",
-  used_up: "This invite link has reached its usage limit.",
+  not_found: "Ez a meghívólink nem létezik.",
+  revoked: "Ezt a meghívólinket visszavonták.",
+  expired: "Ez a meghívólink lejárt.",
+  used_up: "Ez a meghívólink elérte a felhasználási korlátját.",
 } as const;
 export type InviteLinkError = keyof typeof INVITE_LINK_ERRORS;
 

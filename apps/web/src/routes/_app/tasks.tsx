@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ListIcon, PlusIcon, SearchIcon, SquareKanbanIcon } from "lucide-react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { TASK_PRIORITIES, TASK_PRIORITY_LABELS, type TaskStatus } from "@planit/shared";
+import { useActiveOrg } from "@/lib/org";
+import { inColumn, tasksQuery, useTaskMutations } from "@/lib/tasks";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TaskBoard } from "@/components/tasks/task-board";
+import { TaskList } from "@/components/tasks/task-list";
+import { TaskDialog } from "@/components/tasks/task-dialog";
+
+export const Route = createFileRoute("/_app/tasks")({
+  /** `task` is the open one, so a task can be linked to. */
+  validateSearch: z.object({ task: z.string().optional() }),
+  loader: ({ context: { queryClient, organizationId } }) => queryClient.ensureQueryData(tasksQuery(organizationId)),
+  component: TasksPage,
+});
+
+const views = [
+  { value: "board", label: "Tábla", icon: SquareKanbanIcon },
+  { value: "list", label: "Lista", icon: ListIcon },
+] as const;
+type View = (typeof views)[number]["value"];
+
+const VIEW_STORAGE_KEY = "tasks-view";
+
+function TasksPage() {
+  const { organizationId } = Route.useRouteContext();
+  const { org, session, canManage } = useActiveOrg();
+  const { task: openId } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const { data: tasks } = useSuspenseQuery(tasksQuery(organizationId));
+  const { create, edit, move, remove } = useTaskMutations(organizationId);
+
+  const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_STORAGE_KEY) === "list" ? "list" : "board"));
+  const [creating, setCreating] = useState<TaskStatus | null>(null);
+  const [search, setSearch] = useState("");
+  const [assignee, setAssignee] = useState("all");
+  const [priority, setPriority] = useState("all");
+
+  const members = org.members;
+  const myMemberId = members.find((m) => m.userId === session.user.id)?.id;
+  const openTask = tasks.find((t) => t.id === openId);
+
+  const open = (task?: string) => navigate({ search: { task }, resetScroll: false });
+
+  function switchView(next: View) {
+    setView(next);
+    localStorage.setItem(VIEW_STORAGE_KEY, next);
+  }
+
+  /** To the top of the column, like a status change in the dialog. */
+  function changeStatus(id: string, status: TaskStatus) {
+    move.mutate({ id, to: { status, beforeId: inColumn(tasks, status)[0]?.id ?? null } });
+  }
+
+  // A stale link, or somebody deleted it while it was open.
+  const missing = !!openId && !openTask;
+  useEffect(() => {
+    if (!missing) return;
+    toast.info("Ez a feladat már nem érhető el", { id: "task-missing" });
+    void navigate({ search: {}, replace: true, resetScroll: false });
+  }, [missing]);
+
+  const filtered = useMemo(() => {
+    const text = search.trim().toLocaleLowerCase("hu");
+    return tasks.filter(
+      (t) =>
+        (!text || `${t.title}\n${t.description}`.toLocaleLowerCase("hu").includes(text)) &&
+        (assignee === "all" || (assignee === "none" ? t.assigneeIds.length === 0 : t.assigneeIds.includes(assignee))) &&
+        (priority === "all" || t.priority === priority),
+    );
+  }, [tasks, search, assignee, priority]);
+  const isFiltering = search.trim() !== "" || assignee !== "all" || priority !== "all";
+
+  return (
+    <div data-wide className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Feladatok</h1>
+        <div className="flex items-center gap-2">
+          <div role="group" aria-label="Nézet" className="flex h-9 items-center gap-0.5 rounded-md border bg-muted/40 p-0.5">
+            {views.map(({ value, label, icon: Icon }) => (
+              <Button
+                key={value}
+                variant="ghost"
+                size="sm"
+                aria-label={label}
+                aria-pressed={view === value}
+                onClick={() => switchView(value)}
+                className="h-full text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+              >
+                <Icon />
+                <span className="max-sm:hidden">{label}</span>
+              </Button>
+            ))}
+          </div>
+          <Button onClick={() => setCreating("todo")}>
+            <PlusIcon /> Új feladat
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <InputGroup className="max-sm:col-span-2 sm:w-64">
+          <InputGroupAddon>
+            <SearchIcon />
+          </InputGroupAddon>
+          <InputGroupInput type="search" aria-label="Keresés a feladatok között" placeholder="Keresés…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </InputGroup>
+        <Select value={assignee} onValueChange={setAssignee}>
+          <SelectTrigger className="w-full min-w-0 sm:w-auto" aria-label="Szűrés felelős szerint">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Minden felelős</SelectItem>
+            {myMemberId && <SelectItem value={myMemberId}>Saját feladataim</SelectItem>}
+            <SelectItem value="none">Nincs felelős</SelectItem>
+            {members
+              .filter((m) => m.id !== myMemberId)
+              .map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.user.name}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+        <Select value={priority} onValueChange={setPriority}>
+          <SelectTrigger className="w-full min-w-0 sm:w-auto" aria-label="Szűrés prioritás szerint">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Minden prioritás</SelectItem>
+            {TASK_PRIORITIES.map((p) => (
+              <SelectItem key={p} value={p}>
+                {TASK_PRIORITY_LABELS[p]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {isFiltering && (
+          <Button
+            variant="ghost"
+            className="max-sm:col-span-2"
+            onClick={() => {
+              setSearch("");
+              setAssignee("all");
+              setPriority("all");
+            }}
+          >
+            Szűrők törlése
+          </Button>
+        )}
+      </div>
+
+      {view === "board" ? (
+        <TaskBoard
+          tasks={filtered}
+          members={members}
+          onOpen={open}
+          onAdd={setCreating}
+          onMove={(id, to) => move.mutate({ id, to })}
+          onStatusChange={changeStatus}
+        />
+      ) : (
+        <TaskList tasks={filtered} members={members} onOpen={open} onStatusChange={changeStatus} />
+      )}
+
+      {creating && (
+        <TaskDialog
+          task={null}
+          defaultStatus={creating}
+          members={members}
+          onClose={() => setCreating(null)}
+          onCreate={create.mutateAsync}
+          onEdit={async () => {}}
+          onDelete={() => {}}
+        />
+      )}
+      {openTask && (
+        <TaskDialog
+          key={openTask.id}
+          task={openTask}
+          members={members}
+          canDelete={canManage || openTask.createdBy === session.user.id}
+          onClose={() => open()}
+          onCreate={async () => {}}
+          onEdit={(changes) => edit.mutateAsync({ id: openTask.id, changes })}
+          onDelete={async () => {
+            await open(); // close first: a deleted task that's still open counts as missing
+            remove.mutate(openTask.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}

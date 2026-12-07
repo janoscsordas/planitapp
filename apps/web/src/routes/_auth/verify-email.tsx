@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { safeRedirect } from "@/lib/session";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { LoadingButton } from "@/components/loading-button";
 
 export const Route = createFileRoute("/_auth/verify-email")({
   validateSearch: z.object({ email: z.string().optional(), next: z.string().optional() }),
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_auth/verify-email")({
 
 function VerifyEmailPage() {
   const { email, next } = Route.useSearch();
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
 
   async function resend() {
     if (!email) return;
@@ -23,29 +23,31 @@ function VerifyEmailPage() {
       email,
       callbackURL: `/email-verified?next=${encodeURIComponent(safeRedirect(next))}`,
     });
-    setStatus(error ? "error" : "sent");
+    setStatus(error ? "idle" : "sent");
+    if (error) toast.error("Nem sikerült újraküldeni az e-mailt", { description: "Várj egy kicsit, és próbáld újra." });
+    else toast.success("Elküldtük az új linket");
   }
 
   return (
-    <Card>
-      <h1 className="text-xl font-semibold">Check your inbox</h1>
-      <p className="mt-2 text-sm text-zinc-600">
-        We sent a verification link to {email ? <strong>{email}</strong> : "your email address"}. Click it to activate
-        your account. The link expires in 1 hour.
-      </p>
-
-      <div className="mt-6 grid gap-3">
-        {status === "sent" && <Alert tone="success">A new link is on its way.</Alert>}
-        {status === "error" && <Alert>Couldn't resend the email. Please wait a moment and try again.</Alert>}
-        {email && (
-          <Button variant="secondary" onClick={resend} loading={status === "sending"} disabled={status === "sent"}>
-            Resend email
-          </Button>
-        )}
-        <Link to="/login" className="text-center text-sm text-zinc-500 underline">
-          Back to sign in
+    <AuthPage
+      title="Nézd meg a postaládád"
+      description={
+        <>
+          Megerősítő linket küldtünk ide: {email ? <strong>{email}</strong> : "az e-mail-címed"}. Kattints rá a fiókod aktiválásához. A link 1
+          óráig érvényes.
+        </>
+      }
+      footer={
+        <Link to="/login" className={textLink}>
+          Vissza a bejelentkezéshez
         </Link>
-      </div>
-    </Card>
+      }
+    >
+      {email && (
+        <LoadingButton variant="outline" onClick={resend} loading={status === "sending"} disabled={status === "sent"}>
+          E-mail újraküldése
+        </LoadingButton>
+      )}
+    </AuthPage>
   );
 }
