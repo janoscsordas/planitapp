@@ -3,7 +3,7 @@ import { sessionQuery } from "@/lib/session";
 
 export const Route = createFileRoute("/")({
   beforeLoad: async ({ context }) => {
-    const session = await context.queryClient.ensureQueryData(sessionQuery);
-    throw redirect({ to: session ? "/dashboard" : "/login" });
+    const session = await context.queryClient.query({ ...sessionQuery, staleTime: "static" });
+    throw redirect({ to: session ? "/orgs" : "/login" });
   },
 });

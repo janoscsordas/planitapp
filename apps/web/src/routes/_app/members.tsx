@@ -1,29 +1,44 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   INVITABLE_ROLES,
-  INVITE_LINK_ERRORS,
   INVITE_LINK_EXPIRY_OPTIONS,
   INVITE_LINK_MAX_USES_OPTIONS,
   inviteMemberSchema,
+  roleLabel,
 } from "@planit/shared";
 import { api, unwrap } from "@/lib/api";
-import { errorMessage } from "@/lib/utils";
-import { Avatar } from "@/components/avatar";
+import { cn, errorMessage } from "@/lib/utils";
 import { authClient } from "@/lib/auth-client";
 import { useActiveOrg } from "@/lib/org";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
-import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Select } from "@/components/ui/field";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SelectField, TextField } from "@/components/form-fields";
+import { LoadingButton } from "@/components/loading-button";
+import { SectionBody, SectionCard } from "@/components/section-card";
+import { UserAvatar } from "@/components/user-avatar";
 
 export const Route = createFileRoute("/_app/members")({
   component: MembersPage,
 });
 
-const roleOptions = INVITABLE_ROLES.map((r) => ({ value: r, label: r[0]!.toUpperCase() + r.slice(1) }));
+const roleOptions = INVITABLE_ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
+
+/** Full-width list row inside a SectionCard. */
+const rowClass = "rounded-none border-0 border-b border-border px-6 last:border-b-0";
+/** Buttons of a row: on their own line on phones, where they would squeeze the text. */
+const rowActions = "max-sm:w-full max-sm:justify-end";
+/** Why an invite link no longer works. */
+const linkProblems = { revoked: "visszavonva", expired: "lejárt", used_up: "elérte a felhasználási korlátot" };
+const dangerGhost = "text-destructive hover:text-destructive";
+
+const formatDate = (date: string | Date) => new Date(date).toLocaleDateString("hu-HU");
 
 function useRefreshOrg() {
   const { queryClient } = Route.useRouteContext();
@@ -34,106 +49,121 @@ function useRefreshOrg() {
 function MembersPage() {
   const { org, session, canManage, isOwner } = useActiveOrg();
   const refresh = useRefreshOrg();
-  const [error, setError] = useState<string | null>(null);
   const pending = org.invitations.filter((i) => i.status === "pending");
 
-  async function run(action: () => Promise<{ error: { message?: string } | null }>) {
-    setError(null);
+  async function run(success: string, action: () => Promise<{ error: { message?: string } | null }>) {
     const { error } = await action();
-    if (error) setError(error.message ?? "Something went wrong");
+    if (error) toast.error(errorMessage(error, "Valami hiba történt"));
+    else toast.success(success);
     await refresh();
   }
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold">Members</h1>
-      {error && <Alert>{error}</Alert>}
+      <h1 className="text-2xl font-semibold tracking-tight">Tagok</h1>
 
       {canManage && <InviteForm onInvited={refresh} />}
       {canManage && <InviteLinksCard organizationId={org.id} isOwner={isOwner} />}
 
-      <Card>
-        <CardHeader title={`Members (${org.members.length})`} />
-        <ul className="divide-y divide-zinc-100">
+      <SectionCard title={`Tagok (${org.members.length})`}>
+        <ItemGroup>
           {org.members.map((m) => {
             const isSelf = m.userId === session.user.id;
             // Admins can manage regular members; only owners can touch admins/owners.
             const editable = !isSelf && canManage && (isOwner || m.role === "member");
             return (
-              <li key={m.id} className="flex items-center gap-4 py-3">
-                <Avatar name={m.user.name} image={m.user.image} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {m.user.name} {isSelf && <span className="text-zinc-400">(you)</span>}
-                  </p>
-                  <p className="truncate text-xs text-zinc-500">{m.user.email}</p>
-                </div>
-                {editable ? (
-                  <>
-                    <select
-                      aria-label={`Role for ${m.user.name}`}
-                      value={m.role}
-                      className="h-8 rounded-md border border-zinc-300 bg-white px-2 text-sm"
-                      onChange={(e) =>
-                        run(() => authClient.organization.updateMemberRole({ memberId: m.id, role: e.target.value as "admin" | "member" | "owner" }))
-                      }
-                    >
-                      {(isOwner ? ["owner", "admin", "member"] : ["member"]).map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                    <Button
-                      variant="ghost"
-                      className="h-8 px-3 text-red-600"
-                      onClick={() => {
-                        if (confirm(`Remove ${m.user.name} from ${org.name}?`))
-                          run(() => authClient.organization.removeMember({ memberIdOrEmail: m.id }));
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </>
-                ) : (
-                  <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600">{m.role}</span>
-                )}
-              </li>
+              <Item key={m.id} role="listitem" size="sm" className={rowClass}>
+                <ItemMedia>
+                  <UserAvatar name={m.user.name} image={m.user.image} />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle>
+                    {m.user.name} {isSelf && <span className="font-normal text-muted-foreground">(te)</span>}
+                  </ItemTitle>
+                  <ItemDescription className="truncate">{m.user.email}</ItemDescription>
+                </ItemContent>
+                <ItemActions className={cn(editable && rowActions)}>
+                  {editable ? (
+                    <>
+                      <Select
+                        value={m.role}
+                        onValueChange={(role) =>
+                          run(`${m.user.name} új szerepköre: ${roleLabel(role)}`, () =>
+                            authClient.organization.updateMemberRole({ memberId: m.id, role: role as "admin" | "member" | "owner" }),
+                          )
+                        }
+                      >
+                        <SelectTrigger size="sm" aria-label={`${m.user.name} szerepköre`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(isOwner ? ["owner", "admin", "member"] : ["member"]).map((r) => (
+                            <SelectItem key={r} value={r}>
+                              {roleLabel(r)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <ConfirmDialog
+                        title={`Eltávolítod: ${m.user.name}?`}
+                        description="Amíg újra meg nem hívják, nem fér hozzá a szervezethez."
+                        confirmLabel="Eltávolítás"
+                        trigger={
+                          <Button variant="ghost" size="sm" className={dangerGhost}>
+                            Eltávolítás
+                          </Button>
+                        }
+                        onConfirm={() => run(`${m.user.name} eltávolítva`, () => authClient.organization.removeMember({ memberIdOrEmail: m.id }))}
+                      />
+                    </>
+                  ) : (
+                    <Badge variant="outline">
+                      {roleLabel(m.role)}
+                    </Badge>
+                  )}
+                </ItemActions>
+              </Item>
             );
           })}
-        </ul>
-      </Card>
+        </ItemGroup>
+      </SectionCard>
 
       {canManage && pending.length > 0 && (
-        <Card>
-          <CardHeader title={`Pending invitations (${pending.length})`} />
-          <ul className="divide-y divide-zinc-100">
+        <SectionCard title={`Függőben lévő meghívók (${pending.length})`}>
+          <ItemGroup>
             {pending.map((inv) => (
-              <li key={inv.id} className="flex items-center gap-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{inv.email}</p>
-                  <p className="text-xs text-zinc-500">
-                    {inv.role} · expires {new Date(inv.expiresAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  className="h-8 px-3"
-                  onClick={() => run(() => authClient.organization.inviteMember({ email: inv.email, role: inv.role as "admin" | "member", resend: true }))}
-                >
-                  Resend
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="h-8 px-3 text-red-600"
-                  onClick={() => run(() => authClient.organization.cancelInvitation({ invitationId: inv.id }))}
-                >
-                  Cancel
-                </Button>
-              </li>
+              <Item key={inv.id} role="listitem" size="sm" className={rowClass}>
+                <ItemContent className="min-w-0">
+                  <ItemTitle>{inv.email}</ItemTitle>
+                  <ItemDescription>
+                    {roleLabel(inv.role)} · lejár: {formatDate(inv.expiresAt)}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions className={rowActions}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      run(`Meghívó újraküldve: ${inv.email}`, () =>
+                        authClient.organization.inviteMember({ email: inv.email, role: inv.role as "admin" | "member", resend: true }),
+                      )
+                    }
+                  >
+                    Újraküldés
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={dangerGhost}
+                    onClick={() => run("Meghívó visszavonva", () => authClient.organization.cancelInvitation({ invitationId: inv.id }))}
+                  >
+                    Visszavonás
+                  </Button>
+                </ItemActions>
+              </Item>
             ))}
-          </ul>
-        </Card>
+          </ItemGroup>
+        </SectionCard>
       )}
     </div>
   );
@@ -141,7 +171,8 @@ function MembersPage() {
 
 function InviteForm({ onInvited }: { onInvited: () => Promise<unknown> }) {
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [status, setStatus] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  // Bumped to remount the role select after a successful invite: form.reset() can't reset it.
+  const [formKey, setFormKey] = useState(0);
   const [loading, setLoading] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -152,32 +183,32 @@ function InviteForm({ onInvited }: { onInvited: () => Promise<unknown> }) {
     if (!data) return;
 
     setLoading(true);
-    setStatus(null);
     const { error } = await authClient.organization.inviteMember(data);
     setLoading(false);
     if (error) {
-      setStatus({ tone: "error", text: error.message ?? "Could not send invitation" });
+      toast.error(errorMessage(error, "Nem sikerült elküldeni a meghívót"));
       return;
     }
     form.reset();
-    setStatus({ tone: "success", text: `Invitation sent to ${data.email}` });
+    setFormKey((k) => k + 1);
+    toast.success(`Meghívó elküldve: ${data.email}`);
     await onInvited();
   }
 
   return (
-    <Card>
-      <CardHeader title="Invite people" description="They'll get an email with a link to join. Invitations expire after 48 hours." />
-      <form onSubmit={onSubmit} noValidate className="grid gap-4">
-        {status && <Alert tone={status.tone}>{status.text}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start">
-          <Field label="Email" name="email" type="email" placeholder="teammate@company.com" error={errors.email} />
-          <Select label="Role" name="role" options={roleOptions} defaultValue="member" />
-          <Button type="submit" loading={loading} className="sm:mt-[1.625rem]">
-            Send invite
-          </Button>
-        </div>
-      </form>
-    </Card>
+    <SectionCard title="Tagok meghívása" description="E-mailben kapnak egy linket a csatlakozáshoz. A meghívó 48 óráig érvényes.">
+      <SectionBody>
+        <form onSubmit={onSubmit} noValidate className="grid gap-4">
+          <div className="grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start">
+            <TextField label="E-mail-cím" name="email" type="email" placeholder="kollega@ceg.hu" error={errors.email} />
+            <SelectField key={formKey} label="Szerepkör" name="role" options={roleOptions} defaultValue="member" />
+            <LoadingButton type="submit" loading={loading} className="sm:mt-7">
+              Meghívó küldése
+            </LoadingButton>
+          </div>
+        </form>
+      </SectionBody>
+    </SectionCard>
   );
 }
 
@@ -185,7 +216,6 @@ function InviteLinksCard({ organizationId, isOwner }: { organizationId: string; 
   const { queryClient } = Route.useRouteContext();
   const queryKey = ["invite-links", organizationId];
   const links = useQuery({ queryKey, queryFn: () => unwrap(api["invite-links"].$get()) });
-  const [copied, setCopied] = useState<string | null>(null);
 
   const create = useMutation({
     mutationFn: (form: FormData) =>
@@ -200,85 +230,93 @@ function InviteLinksCard({ organizationId, isOwner }: { organizationId: string; 
       ),
     onSuccess: async ({ link }) => {
       await queryClient.invalidateQueries({ queryKey });
-      await copy(link.token);
+      await copy(link.token, "Meghívólink létrehozva és kimásolva", "Meghívólink létrehozva");
     },
+    onError: (error) => toast.error(errorMessage(error, "Nem sikerült létrehozni a linket")),
   });
 
   const revoke = useMutation({
     mutationFn: (id: string) => unwrap(api["invite-links"][":id"].$delete({ param: { id } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: async () => {
+      toast.success("Meghívólink eltávolítva");
+      await queryClient.invalidateQueries({ queryKey });
+    },
+    onError: (error) => toast.error(errorMessage(error, "Nem sikerült eltávolítani a linket")),
   });
 
   const urlFor = (token: string) => `${window.location.origin}/join/${token}`;
-  async function copy(token: string) {
-    await navigator.clipboard.writeText(urlFor(token)).catch(() => {});
-    setCopied(token);
-    setTimeout(() => setCopied((c) => (c === token ? null : c)), 2000);
+  /** `fallback` is the success message when the link couldn't be copied; without it, that's an error. */
+  async function copy(token: string, success = "Meghívólink kimásolva", fallback?: string) {
+    try {
+      await navigator.clipboard.writeText(urlFor(token));
+      toast.success(success);
+    } catch {
+      if (fallback) toast.success(fallback);
+      else toast.error("Nem sikerült kimásolni a linket");
+    }
   }
 
   // Admin links can only be created by owners (a leaked admin link hands out admin rights).
-  const roles = (isOwner ? INVITABLE_ROLES : (["member"] as const)).map((r) => ({ value: r, label: r[0]!.toUpperCase() + r.slice(1) }));
-  const mutationError = create.error ?? revoke.error;
+  const roles = (isOwner ? INVITABLE_ROLES : (["member"] as const)).map((r) => ({ value: r, label: roleLabel(r) }));
 
   return (
-    <Card>
-      <CardHeader title="Invite links" description="Anyone with the link can join after signing in. Share it in your team chat." />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate(new FormData(e.currentTarget));
-        }}
-        className="grid gap-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end"
-      >
-        <Select label="Role" name="role" options={roles} defaultValue="member" />
-        <Select label="Expires after" name="expires" options={INVITE_LINK_EXPIRY_OPTIONS} defaultValue="7" />
-        <Select label="Max uses" name="maxUses" options={INVITE_LINK_MAX_USES_OPTIONS} defaultValue="unlimited" />
-        <Button type="submit" loading={create.isPending}>
-          Create link
-        </Button>
-      </form>
-      {mutationError && (
-        <div className="mt-4">
-          <Alert>{errorMessage(mutationError)}</Alert>
-        </div>
-      )}
+    <SectionCard title="Meghívólinkek" description="A link birtokában bejelentkezés után bárki csatlakozhat. Oszd meg a csapatoddal.">
+      <SectionBody>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate(new FormData(e.currentTarget));
+          }}
+          className="grid gap-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end"
+        >
+          <SelectField label="Szerepkör" name="role" options={roles} defaultValue="member" />
+          <SelectField label="Lejárat" name="expires" options={INVITE_LINK_EXPIRY_OPTIONS} defaultValue="7" />
+          <SelectField label="Használatok száma" name="maxUses" options={INVITE_LINK_MAX_USES_OPTIONS} defaultValue="unlimited" />
+          <LoadingButton type="submit" loading={create.isPending}>
+            Link létrehozása
+          </LoadingButton>
+        </form>
+      </SectionBody>
 
       {links.data && links.data.links.length > 0 && (
-        <ul className="mt-5 divide-y divide-zinc-100 border-t border-zinc-100">
+        <ItemGroup className="border-t">
           {links.data.links.map((link) => (
-            <li key={link.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-              <div className="min-w-0 flex-1">
-                <p className={link.problem ? "truncate font-mono text-xs text-zinc-400 line-through" : "truncate font-mono text-xs"}>
+            <Item key={link.id} role="listitem" size="sm" className={rowClass}>
+              <ItemContent className="min-w-0">
+                <p className={cn("truncate font-mono text-xs", link.problem && "text-muted-foreground line-through")}>
                   {urlFor(link.token)}
                 </p>
-                <p className="mt-0.5 text-xs text-zinc-500">
-                  {link.role} · {link.uses}
-                  {link.maxUses !== null ? `/${link.maxUses}` : ""} used ·{" "}
+                <ItemDescription>
+                  {roleLabel(link.role)} · {link.uses}
+                  {link.maxUses !== null ? `/${link.maxUses}` : ""} használat ·{" "}
                   {link.problem
-                    ? INVITE_LINK_ERRORS[link.problem].replace("This invite link ", "").replace(/\.$/, "")
+                    ? linkProblems[link.problem]
                     : link.expiresAt
-                      ? `expires ${new Date(link.expiresAt).toLocaleDateString()}`
-                      : "never expires"}
-                  {link.createdByName && ` · by ${link.createdByName}`}
-                </p>
-              </div>
-              {!link.problem && (
-                <Button variant="secondary" className="h-8 px-3" onClick={() => copy(link.token)}>
-                  {copied === link.token ? "Copied!" : "Copy"}
+                      ? `lejár: ${formatDate(link.expiresAt)}`
+                      : "nem jár le"}
+                  {link.createdByName && ` · létrehozta: ${link.createdByName}`}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions className={rowActions}>
+                {!link.problem && (
+                  <Button variant="outline" size="sm" onClick={() => copy(link.token)}>
+                    Másolás
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={dangerGhost}
+                  disabled={revoke.isPending && revoke.variables === link.id}
+                  onClick={() => revoke.mutate(link.id)}
+                >
+                  {link.problem ? "Eltávolítás" : "Visszavonás"}
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                className="h-8 px-3 text-red-600"
-                disabled={revoke.isPending && revoke.variables === link.id}
-                onClick={() => revoke.mutate(link.id)}
-              >
-                {link.problem ? "Remove" : "Revoke"}
-              </Button>
-            </li>
+              </ItemActions>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
-    </Card>
+    </SectionCard>
   );
 }

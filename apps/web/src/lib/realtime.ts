@@ -1,0 +1,96 @@
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { REALTIME_REVOKED, type RealtimeEvent } from "@planit/shared";
+import { dropTask, putTask } from "./tasks";
+
+const MAX_RETRY_MS = 30_000;
+
+/**
+ * Keeps the query cache in sync with what other people do in the organization.
+ * Returns whether the connection was lost (and is being retried).
+ */
+export function useRealtime(organizationId: string): { offline: boolean } {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    let socket: WebSocket | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let connectedBefore = false;
+    let stopped = false;
+
+    const refetch = (key: string) => queryClient.invalidateQueries({ queryKey: [key, organizationId] });
+
+    function onEvent(event: RealtimeEvent) {
+      switch (event.type) {
+        case "task.saved":
+          return putTask(queryClient, organizationId, event.task, { insert: true });
+        case "task.deleted":
+          return dropTask(queryClient, organizationId, event.id);
+        case "tasks.changed":
+          return void refetch("tasks");
+        case "organization.changed":
+          return void refetch("organization");
+        case "invite-links.changed":
+          return void refetch("invite-links");
+      }
+    }
+
+    function connect() {
+      const url = new URL("/api/ws", window.location.origin);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      url.searchParams.set("organizationId", organizationId);
+      const ws = new WebSocket(url);
+      socket = ws;
+
+      ws.onopen = () => {
+        failures = 0;
+        setOffline(false);
+        // Catch up on whatever happened while we weren't connected.
+        void refetch("tasks");
+        if (connectedBefore) {
+          void refetch("organization");
+          void refetch("invite-links");
+        }
+        connectedBefore = true;
+      };
+      ws.onmessage = (message) => onEvent(JSON.parse(message.data as string) as RealtimeEvent);
+      ws.onclose = ({ code }) => {
+        if (stopped || socket !== ws) return;
+        if (code === REALTIME_REVOKED) {
+          // Signed out or removed: the route guards decide where to go.
+          queryClient.clear();
+          void router.invalidate();
+          return;
+        }
+        setOffline(true);
+        // Exponential backoff with jitter, so a server restart doesn't bring everyone back at the same instant.
+        const delay = Math.min(MAX_RETRY_MS, 1000 * 2 ** failures++) * (0.5 + Math.random() / 2);
+        retryTimer = setTimeout(connect, delay);
+      };
+    }
+
+    function reconnectNow() {
+      if (socket && socket.readyState !== WebSocket.CLOSED) return;
+      clearTimeout(retryTimer);
+      connect();
+    }
+
+    // Deferred, so StrictMode's immediate unmount doesn't open and kill a connection.
+    retryTimer = setTimeout(connect, 0);
+    window.addEventListener("online", reconnectNow);
+
+    return () => {
+      stopped = true;
+      clearTimeout(retryTimer);
+      window.removeEventListener("online", reconnectNow);
+      socket?.close();
+      setOffline(false);
+    };
+  }, [organizationId, queryClient, router]);
+
+  return { offline };
+}

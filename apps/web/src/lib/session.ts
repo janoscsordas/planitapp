@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
+import { api, unwrap } from "./api";
 import { authClient } from "./auth-client";
 
 export const sessionQuery = queryOptions({
@@ -22,14 +23,20 @@ export const organizationsQuery = queryOptions({
   staleTime: 60_000,
 });
 
+/** The user's organizations with their role in each. Shares the "organizations" prefix, so it's refreshed together with the list above. */
+export const membershipsQuery = queryOptions({
+  queryKey: ["organizations", "memberships"],
+  queryFn: async () => (await unwrap(api.me.organizations.$get())).organizations,
+});
+
 /** Only allow same-site relative redirects (prevents open redirects via ?redirect=). */
-export function safeRedirect(target: unknown, fallback = "/dashboard"): string {
+export function safeRedirect(target: unknown, fallback = "/orgs"): string {
   return typeof target === "string" && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
 }
 
 /** Call after sign in / sign out / org switch so guards and UI pick up the new state. */
 export async function refreshAuth(queryClient: QueryClient) {
-  // Remove rather than invalidate: route guards use ensureQueryData, which happily returns
+  // Remove rather than invalidate: route guards query with staleTime "static", which happily returns
   // stale-but-cached data (e.g. a null session or an empty org list) instead of refetching.
   queryClient.removeQueries({ queryKey: ["session"] });
   queryClient.removeQueries({ queryKey: ["organizations"] });
@@ -45,14 +52,14 @@ export async function requireSession(
   currentHref: string,
   { requireProfile = true }: { requireProfile?: boolean } = {},
 ) {
-  const session = await queryClient.ensureQueryData(sessionQuery);
+  const session = await queryClient.query({ ...sessionQuery, staleTime: "static" });
   if (!session) throw redirect({ to: "/login", search: { redirect: currentHref } });
   if (requireProfile && !session.user.username) throw redirect({ to: "/welcome", search: { redirect: currentHref } });
   return session;
 }
 
 export async function redirectIfSignedIn(queryClient: QueryClient, target?: string) {
-  const session = await queryClient.ensureQueryData(sessionQuery);
+  const session = await queryClient.query({ ...sessionQuery, staleTime: "static" });
   if (session) throw redirect({ to: safeRedirect(target) });
 }
 

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { roleLabel } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
 import { api, unwrap } from "@/lib/api";
 import { refreshAuth, requireSession } from "@/lib/session";
 import { errorMessage } from "@/lib/utils";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert } from "@/components/status-alert";
 
 /** Shareable invite link landing page. Signed-out visitors sign in/up first and come back here. */
 export const Route = createFileRoute("/_auth/join/$token")({
@@ -15,7 +17,7 @@ export const Route = createFileRoute("/_auth/join/$token")({
     try {
       return { preview: await unwrap(api.join[":token"].$get({ param: { token: params.token } })), error: null };
     } catch (err) {
-      return { preview: null, error: errorMessage(err, "This invite link doesn't work.") };
+      return { preview: null, error: errorMessage(err, "Ez a meghívólink nem működik.") };
     }
   },
   component: JoinPage,
@@ -31,13 +33,11 @@ function JoinPage() {
 
   if (!preview) {
     return (
-      <Card>
-        <h1 className="text-xl font-semibold">Invite link unavailable</h1>
-        <p className="mt-2 text-sm text-zinc-600">{loadError} Ask your team for a new one.</p>
-        <Link to="/" className="mt-6 inline-block text-sm font-medium underline">
-          Continue to PlanitApp
+      <AuthPage title="A meghívólink nem elérhető" description={<>{loadError} Kérj újat a csapatodtól.</>}>
+        <Link to="/" className={textLink}>
+          Tovább a PlanitAppba
         </Link>
-      </Card>
+      </AuthPage>
     );
   }
 
@@ -50,34 +50,34 @@ function JoinPage() {
       await refreshAuth(queryClient);
       queryClient.removeQueries({ queryKey: ["organization"] });
       await navigate({ to: "/dashboard" });
+      if (!preview?.alreadyMember) toast.success(`Csatlakoztál: ${preview?.organization.name}`);
     } catch (err) {
-      setError(errorMessage(err, "Could not join"));
+      setError(errorMessage(err, "Nem sikerült csatlakozni"));
       setLoading(false);
     }
   }
 
   const { organization, role, memberCount, alreadyMember } = preview;
   return (
-    <Card>
-      <h1 className="text-xl font-semibold">Join {organization.name}</h1>
-      <p className="mt-2 text-sm text-zinc-600">
-        {alreadyMember ? (
-          <>You're already a member of {organization.name}.</>
-        ) : (
-          <>
-            You've been invited to join <strong>{organization.name}</strong> as <strong>{role}</strong>. {memberCount}{" "}
-            {memberCount === 1 ? "person is" : "people are"} already there.
-          </>
-        )}
-      </p>
-      {error && (
-        <div className="mt-4">
-          <Alert>{error}</Alert>
-        </div>
-      )}
-      <Button className="mt-6 w-full" onClick={join} loading={loading}>
-        {alreadyMember ? `Open ${organization.name}` : `Join ${organization.name}`}
-      </Button>
-    </Card>
+    <AuthPage
+      title={`Meghívó: ${organization.name}`}
+      description={
+        <>
+          {alreadyMember ? (
+            <>Már tagja vagy ennek a szervezetnek.</>
+          ) : (
+            <>
+              Meghívtak ide: <strong>{organization.name}</strong> (szerepkör: <strong>{roleLabel(role)}</strong>). Jelenlegi taglétszám:{" "}
+              {memberCount} fő.
+            </>
+          )}
+        </>
+      }
+    >
+      {error && <StatusAlert>{error}</StatusAlert>}
+      <LoadingButton onClick={join} loading={loading}>
+        {alreadyMember ? "Szervezet megnyitása" : "Csatlakozás"}
+      </LoadingButton>
+    </AuthPage>
   );
 }

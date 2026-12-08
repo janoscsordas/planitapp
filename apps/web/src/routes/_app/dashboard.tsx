@@ -1,27 +1,128 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { ArrowUpRightIcon, ChevronRightIcon, UserPlusIcon } from "lucide-react";
+import { roleLabel } from "@planit/shared";
 import { useActiveOrg } from "@/lib/org";
-import { Card } from "@/components/ui/card";
+import { manageNav, workspaceNav } from "@/lib/nav";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { UserAvatar } from "@/components/user-avatar";
 
 export const Route = createFileRoute("/_app/dashboard")({
   component: DashboardPage,
 });
 
+const TEAM_PREVIEW = 5;
+
+function greeting(hour: number) {
+  if (hour >= 5 && hour < 10) return "Jó reggelt";
+  if (hour >= 10 && hour < 18) return "Szép napot";
+  return "Szép estét";
+}
+
 function DashboardPage() {
-  const { org, session, role } = useActiveOrg();
+  const { org, session, canManage } = useActiveOrg();
+  const now = new Date();
   return (
-    <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{org.name}</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Signed in as {session.user.name} · {role}
-        </p>
+    <div className="grid gap-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm text-muted-foreground first-letter:uppercase">{now.toLocaleDateString("hu-HU", { weekday: "long", month: "long", day: "numeric" })}</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+            {/* Full name: Hungarian names start with the family name, so there is no reliable "first name". */}
+            {greeting(now.getHours())}, {session.user.name}!
+          </h1>
+        </div>
+        {canManage && (
+          <Button asChild>
+            <Link to="/members">
+              <UserPlusIcon /> Tagok meghívása
+            </Link>
+          </Button>
+        )}
       </div>
-      <Card>
-        <p className="text-sm text-zinc-600">
-          Tasks, issues and chat will live here. The organization has {org.members.length} member
-          {org.members.length === 1 ? "" : "s"}.
-        </p>
-      </Card>
+
+      <section aria-label="Munkaterület" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {workspaceNav.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            className="group rounded-xl border bg-card p-5 transition-all outline-none hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <div className="flex items-start justify-between">
+              <span className="grid size-11 place-items-center rounded-xl bg-brand/10 text-brand">
+                <item.icon className="size-5" />
+              </span>
+              <ArrowUpRightIcon className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+            </div>
+            <h2 className="mt-5 flex items-center gap-2 font-semibold">
+              {item.label}
+              {"comingSoon" in item && <Badge variant="secondary">Hamarosan</Badge>}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
+          </Link>
+        ))}
+      </section>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card className="gap-3 pb-3 shadow-none">
+          <CardHeader>
+            <CardTitle>
+              <h2>Csapat</h2>
+            </CardTitle>
+            <CardAction className="text-sm text-muted-foreground">
+              {org.members.length} tag
+            </CardAction>
+          </CardHeader>
+          <CardContent className="px-3">
+            <ItemGroup>
+              {org.members.slice(0, TEAM_PREVIEW).map((m) => (
+                <Item key={m.id} role="listitem" size="sm" className="flex-nowrap px-3 py-2">
+                  <ItemMedia>
+                    <UserAvatar name={m.user.name} image={m.user.image} size="sm" />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{m.user.name}</ItemTitle>
+                  </ItemContent>
+                  <ItemActions className="text-sm text-muted-foreground">{roleLabel(m.role)}</ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+            {org.members.length > TEAM_PREVIEW && (
+              <Button asChild variant="ghost" size="sm" className="w-full">
+                <Link to="/members">Összes tag megtekintése ({org.members.length})</Link>
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="gap-3 pb-3 shadow-none">
+          <CardHeader>
+            <CardTitle>
+              <h2>Kezelés</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-3">
+            {manageNav.map((item) => (
+              <Item key={item.to} asChild size="sm" className="flex-nowrap px-3 py-2">
+                <Link to={item.to}>
+                  <ItemMedia className="size-8 rounded-lg [&_svg]:size-4 bg-brand/10 text-brand">
+                    <item.icon />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0 gap-0">
+                    <ItemTitle>{item.label}</ItemTitle>
+                    <ItemDescription className="truncate">{item.description}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <ChevronRightIcon className="size-4 text-muted-foreground" />
+                  </ItemActions>
+                </Link>
+              </Item>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

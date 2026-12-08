@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { toast } from "sonner";
 import { PASSWORD_MIN_LENGTH, signUpSchema } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
+import { errorMessage } from "@/lib/utils";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
 import { redirectIfSignedIn, safeRedirect } from "@/lib/session";
-import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
-import { Divider, GitHubButton } from "@/components/github-button";
+import { AuthPage, textLink } from "@/components/auth-page";
+import { FieldGroup, FieldSeparator } from "@/components/ui/field";
+import { PasswordField, TextField } from "@/components/form-fields";
+import { LoadingButton } from "@/components/loading-button";
+import { StatusAlert } from "@/components/status-alert";
+import { GitHubButton } from "@/components/github-button";
 
 export const Route = createFileRoute("/_auth/signup")({
   validateSearch: z.object({ redirect: z.string().optional() }),
@@ -41,45 +44,47 @@ function SignUpPage() {
     setLoading(false);
 
     if (error) {
-      setFormError(error.message ?? "Could not create account");
+      setFormError(errorMessage(error, "Nem sikerült létrehozni a fiókot"));
       return;
     }
     await navigate({ to: "/verify-email", search: { email: data.email, next: redirectTo } });
+    // Deliberately not "Account created": sign-up responds the same way when the email is already registered.
+    toast.success("Már majdnem kész!", { description: "Erősítsd meg az e-mail-címed a regisztráció befejezéséhez." });
   }
 
   return (
-    <Card>
-      <h1 className="text-xl font-semibold">Create your account</h1>
-      <p className="mt-1 mb-6 text-sm text-zinc-500">Plan work together with your team.</p>
+    <AuthPage
+      title="Fiók létrehozása"
+      description="Tervezz együtt a csapatoddal."
+      footer={
+        <>
+          Van már fiókod?{" "}
+          <Link to="/login" search={{ redirect: search.redirect }} className={textLink}>
+            Bejelentkezés
+          </Link>
+        </>
+      }
+    >
+      <GitHubButton callbackURL={redirectTo} label="Regisztráció GitHub-fiókkal" />
+      <FieldSeparator>vagy</FieldSeparator>
 
-      <div className="grid gap-4">
-        <GitHubButton callbackURL={redirectTo} label="Sign up with GitHub" />
-        <Divider />
-
-        <form onSubmit={onSubmit} noValidate className="grid gap-4">
-          {formError && <Alert>{formError}</Alert>}
-          <Field label="Name" name="name" autoComplete="name" error={errors.name} autoFocus />
-          <Field label="Email" name="email" type="email" autoComplete="email" error={errors.email} />
-          <Field
-            label="Password"
+      <form onSubmit={onSubmit} noValidate>
+        <FieldGroup className="gap-5">
+          {formError && <StatusAlert>{formError}</StatusAlert>}
+          <TextField label="Név" placeholder="Kovács Anna" name="name" autoComplete="name" error={errors.name} autoFocus />
+          <TextField label="E-mail-cím" placeholder="nev@pelda.hu" name="email" type="email" autoComplete="email" error={errors.email} />
+          <PasswordField
+            label="Jelszó"
             name="password"
-            type="password"
             autoComplete="new-password"
             error={errors.password}
-            hint={`At least ${PASSWORD_MIN_LENGTH} characters`}
+            hint={`Legalább ${PASSWORD_MIN_LENGTH} karakter`}
           />
-          <Button type="submit" loading={loading}>
-            Create account
-          </Button>
-        </form>
-      </div>
-
-      <p className="mt-6 text-center text-sm text-zinc-500">
-        Already have an account?{" "}
-        <Link to="/login" search={{ redirect: search.redirect }} className="font-medium text-zinc-900 underline">
-          Sign in
-        </Link>
-      </p>
-    </Card>
+          <LoadingButton type="submit" loading={loading}>
+            Fiók létrehozása
+          </LoadingButton>
+        </FieldGroup>
+      </form>
+    </AuthPage>
   );
 }

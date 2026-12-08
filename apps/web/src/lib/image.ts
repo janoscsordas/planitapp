@@ -1,21 +1,27 @@
+export interface CropArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
- * Center-crop and downscale an image file to a square, re-encoded in the browser.
+ * Cut a square area (in image pixels) out of an image file and downscale it, re-encoded in the browser.
  * Keeps uploads tiny and strips metadata (EXIF location etc.) before anything leaves the device.
  */
-export async function toSquareImage(file: File, size: number): Promise<Blob> {
+export async function cropImage(file: File, area: CropArea, size: number): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error("That file isn't an image we can read");
+    throw new Error("Ezt a fájlt nem tudjuk képként megnyitni");
   });
-  const side = Math.min(bitmap.width, bitmap.height);
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.min(size, side);
+  canvas.width = canvas.height = Math.max(1, Math.min(size, Math.round(area.width)));
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, area.x, area.y, area.width, area.height, 0, 0, canvas.width, canvas.height);
   bitmap.close();
 
   // Browsers without WebP encoding fall back to PNG, which the API also accepts.
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not process image"))), "image/webp", 0.85),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Nem sikerült feldolgozni a képet"))), "image/webp", 0.85),
   );
 }

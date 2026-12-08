@@ -6,6 +6,7 @@ import { createInviteLinkSchema, type InviteLinkError } from "@planit/shared";
 import { db } from "../db";
 import { inviteLink, user } from "../db/schema";
 import { createOrgRouter } from "../lib/hono";
+import { publish } from "../realtime/hub";
 import { requireOrg, type OrgVariables } from "../middleware/auth";
 
 export function generateInviteToken() {
@@ -27,7 +28,7 @@ export function inviteLinkProblem(link: {
 
 const requireManager = createMiddleware<{ Variables: OrgVariables }>(async (c, next) => {
   if (c.var.role !== "owner" && c.var.role !== "admin") {
-    throw new HTTPException(403, { message: "Only admins can manage invite links" });
+    throw new HTTPException(403, { message: "Csak adminisztrátorok kezelhetik a meghívólinkeket" });
   }
   await next();
 });
@@ -60,7 +61,7 @@ export const inviteLinkRoutes = createOrgRouter()
     const input = c.req.valid("json");
     // A leaked admin link hands out admin rights, so only owners may create one.
     if (input.role === "admin" && c.var.role !== "owner") {
-      throw new HTTPException(403, { message: "Only owners can create admin invite links" });
+      throw new HTTPException(403, { message: "Adminisztrátori meghívólinket csak a tulajdonos hozhat létre" });
     }
 
     const [link] = await db
@@ -75,6 +76,7 @@ export const inviteLinkRoutes = createOrgRouter()
       })
       .returning();
 
+    publish(c.var.organizationId, { type: "invite-links.changed" });
     return c.json({ link: link! }, 201);
   })
 
@@ -84,6 +86,7 @@ export const inviteLinkRoutes = createOrgRouter()
       .set({ revokedAt: new Date() })
       .where(and(eq(inviteLink.id, c.req.param("id")), eq(inviteLink.organizationId, c.var.organizationId)))
       .returning({ id: inviteLink.id });
-    if (!revoked) throw new HTTPException(404, { message: "Invite link not found" });
+    if (!revoked) throw new HTTPException(404, { message: "A meghívólink nem található" });
+    publish(c.var.organizationId, { type: "invite-links.changed" });
     return c.json({ ok: true });
   });

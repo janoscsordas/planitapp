@@ -1,9 +1,26 @@
-import { Link, Outlet, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
-import { activeOrganizationQuery, organizationsQuery, refreshAuth, requireSession, sessionQuery } from "@/lib/session";
-import { Button } from "@/components/ui/button";
-import { Avatar } from "@/components/avatar";
+import { useRealtime } from "@/lib/realtime";
+import { activeOrganizationQuery, organizationsQuery, requireSession, sessionQuery } from "@/lib/session";
+import { Building2Icon, ChevronsUpDownIcon, PlusIcon, WifiOffIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppSidebar } from "@/components/app-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { UserAvatar } from "@/components/user-avatar";
+import { UserMenu } from "@/components/user-menu";
 
 /**
  * Signed-in area. Guarantees a session AND an active organization the user belongs to;
@@ -12,21 +29,20 @@ import { Avatar } from "@/components/avatar";
 export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ context: { queryClient }, location }) => {
     let session = await requireSession(queryClient, location.href);
-    const orgs = await queryClient.ensureQueryData(organizationsQuery);
+    const orgs = await queryClient.query({ ...organizationsQuery, staleTime: "static" });
 
     let organizationId = session.session.activeOrganizationId;
     if (!organizationId || !orgs.some((o) => o.id === organizationId)) {
       const first = orgs[0];
       if (!first) throw redirect({ to: "/onboarding" });
       await authClient.organization.setActive({ organizationId: first.id });
-      session = (await queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 }))!;
+      session = (await queryClient.query({ ...sessionQuery, staleTime: 0 }))!;
       organizationId = first.id;
     }
 
     return { session, organizationId };
   },
-  loader: ({ context: { queryClient, organizationId } }) =>
-    queryClient.ensureQueryData(activeOrganizationQuery(organizationId)),
+  loader: ({ context: { queryClient, organizationId } }) => queryClient.query({ ...activeOrganizationQuery(organizationId), staleTime: "static" }),
   component: AppLayout,
 });
 
@@ -36,92 +52,113 @@ function AppLayout() {
   const session = useQuery(sessionQuery).data ?? initialSession;
   const { data: org } = useSuspenseQuery(activeOrganizationQuery(organizationId));
 
+  const { offline } = useRealtime(organizationId);
+
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4">
-          <Link to="/dashboard" className="font-bold tracking-tight">
-            PlanitApp
-          </Link>
-          <OrgSwitcher activeId={org?.id ?? organizationId} />
-          <nav className="flex gap-1 text-sm">
-            {(
-              [
-                ["/dashboard", "Dashboard"],
-                ["/members", "Members"],
-                ["/organization", "Organization"],
-                ["/settings", "Account"],
-              ] as const
-            ).map(([to, label]) => (
-              <Link
-                key={to}
-                to={to}
-                className="rounded-md px-3 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                activeProps={{ className: "bg-zinc-100 !text-zinc-900 font-medium" }}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3">
-            <Link to="/settings" className="flex items-center gap-2 rounded-full text-sm text-zinc-600 hover:text-zinc-900" title="Account settings">
-              <Avatar name={session.user.name} image={session.user.image} size="sm" />
-              <span className="hidden sm:inline">@{session.user.displayUsername ?? session.user.username}</span>
-            </Link>
-            <SignOutButton />
+    <TooltipProvider>
+      <SidebarProvider defaultOpen={!document.cookie.includes("sidebar_state=false")}>
+        <AppSidebar
+          header={<OrgSwitcher activeId={org?.id ?? organizationId} activeName={org?.name} />}
+          footer={<SidebarUserMenu user={session.user} />}
+        />
+        {/* Fixed-height panel (viewport minus the inset margins): only #app-scroll scrolls, so its border stays in view. */}
+        <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border">
+          <header className="flex h-14 shrink-0 items-center gap-2 px-4">
+            <SidebarTrigger />
+            {offline && (
+              <Badge variant="outline" role="status" className="text-muted-foreground">
+                <WifiOffIcon /> Újracsatlakozás…
+              </Badge>
+            )}
+            <div className="ml-auto">
+              <ThemeToggle />
+            </div>
+          </header>
+          <div id="app-scroll" data-scroll-restoration-id="app-scroll" className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            {/* Pages that need the full width (boards) mark themselves with data-wide. */}
+            <div className="mx-auto w-full max-w-5xl px-4 has-data-wide:max-w-none pt-4 pb-12 sm:px-8">
+              <Outlet />
+            </div>
           </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <Outlet />
-      </main>
-    </div>
+        </SidebarInset>
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }
 
-function OrgSwitcher({ activeId }: { activeId: string }) {
+function OrgSwitcher({ activeId, activeName }: { activeId: string; activeName?: string }) {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const navigate = useNavigate();
   const { data: orgs = [] } = useQuery(organizationsQuery);
+  const name = activeName ?? orgs.find((o) => o.id === activeId)?.name;
 
   return (
-    <select
-      aria-label="Switch organization"
-      value={activeId}
-      className="h-8 rounded-md border border-zinc-300 bg-white px-2 text-sm"
-      onChange={async (e) => {
-        if (e.target.value === "__new") return navigate({ to: "/onboarding" });
-        await authClient.organization.setActive({ organizationId: e.target.value });
-        queryClient.clear(); // all cached data is org-scoped
-        await router.invalidate();
-      }}
-    >
-      {orgs.map((o) => (
-        <option key={o.id} value={o.id}>
-          {o.name}
-        </option>
-      ))}
-      <option value="__new">+ New organization</option>
-    </select>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg" aria-label="Szervezet váltása">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary font-semibold text-primary-foreground" aria-hidden>
+            {name?.[0]?.toUpperCase()}
+          </span>
+          <span className="grid flex-1 leading-tight">
+            <span className="truncate font-medium text-foreground">{name}</span>
+            <span className="truncate text-xs">PlanitApp</span>
+          </span>
+          <ChevronsUpDownIcon />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-52">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Szervezetek</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={activeId}
+          onValueChange={async (organizationId) => {
+            await authClient.organization.setActive({ organizationId });
+            queryClient.clear(); // all cached data is org-scoped
+            await router.invalidate();
+          }}
+        >
+          {orgs.map((o) => (
+            <DropdownMenuRadioItem key={o.id} value={o.id}>
+              {o.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => navigate({ to: "/orgs" })}>
+          <Building2Icon /> Összes szervezet
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate({ to: "/orgs", search: { create: true } })}>
+          <PlusIcon /> Új szervezet
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-function SignOutButton() {
-  const { queryClient } = Route.useRouteContext();
-  const navigate = useNavigate();
+interface MenuUser {
+  name: string;
+  image?: string | null;
+  username?: string | null;
+  displayUsername?: string | null;
+}
+
+function SidebarUserMenu({ user }: { user: MenuUser }) {
+  const { setOpenMobile } = useSidebar();
   return (
-    <Button
-      variant="ghost"
-      className="h-8 px-3"
-      onClick={async () => {
-        await authClient.signOut();
-        await refreshAuth(queryClient);
-        queryClient.clear();
-        await navigate({ to: "/login" });
-      }}
-    >
-      Sign out
-    </Button>
+    <UserMenu
+      side="top"
+      align="start"
+      onSelect={() => setOpenMobile(false)}
+      trigger={
+        <SidebarMenuButton size="lg" aria-label="Fiókmenü">
+          <UserAvatar name={user.name} image={user.image} size="sm" />
+          <span className="grid flex-1 leading-tight">
+            <span className="truncate font-medium text-foreground">{user.name}</span>
+            <span className="truncate text-xs">@{user.displayUsername ?? user.username}</span>
+          </span>
+          <ChevronsUpDownIcon />
+        </SidebarMenuButton>
+      }
+    />
   );
 }
