@@ -9,6 +9,7 @@ import { env } from "./env";
 import { emails, sendEmailInBackground } from "./lib/email";
 import { publish, revalidateSockets } from "./realtime/hub";
 import {
+  FREE_ORGANIZATION_LIMIT,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   USERNAME_MAX_LENGTH,
@@ -43,6 +44,12 @@ const ORGANIZATION_PATHS = new Set([
 ]);
 
 const appUrl = (path: string) => new URL(path, env.APP_URL).toString();
+
+/** Only organizations they own count: being a member of other teams doesn't use up the limit. */
+async function hasReachedOrganizationLimit(userId: string) {
+  const owned = await db.$count(schema.member, and(eq(schema.member.userId, userId), eq(schema.member.role, "owner")));
+  return owned >= FREE_ORGANIZATION_LIMIT;
+}
 
 /** Organizations would be left without an owner, so owners must delete or hand them over first. */
 async function assertOwnsNoOrganizations(userId: string) {
@@ -171,6 +178,7 @@ export const auth = betterAuth({
     // Adds `username` (unique, lowercased) and `displayUsername` to users, plus sign-in by username.
     username({ minUsernameLength: USERNAME_MIN_LENGTH, maxUsernameLength: USERNAME_MAX_LENGTH }),
     organization({
+      organizationLimit: (user) => hasReachedOrganizationLimit(user.id),
       invitationExpiresIn: 60 * 60 * 48,
       cancelPendingInvitationsOnReInvite: true,
       requireEmailVerificationOnInvitation: true,

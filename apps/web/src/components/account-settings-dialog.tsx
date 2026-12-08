@@ -1,14 +1,18 @@
-import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyRoundIcon, LinkIcon, MailIcon, Trash2Icon, UserIcon } from "lucide-react";
+import { Tabs } from "radix-ui";
 import { z } from "zod";
 import { toast } from "sonner";
 import { PASSWORD_MIN_LENGTH, emailSchema, passwordSchema, profileSetupSchema } from "@planit/shared";
-import { authClient } from "@/lib/auth-client";
+import { authClient, type Session } from "@/lib/auth-client";
 import { errorMessage } from "@/lib/utils";
-import { useActiveOrg } from "@/lib/org";
+import { sessionQuery } from "@/lib/session";
 import { useUsernameCheck } from "@/lib/use-username-check";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
 import { SectionBody, SectionCard, SectionFooter } from "@/components/section-card";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { PasswordField, TextField } from "@/components/form-fields";
@@ -26,31 +30,112 @@ const accountsQuery = queryOptions({
   },
 });
 
-export const Route = createFileRoute("/_app/settings")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(accountsQuery),
-  component: AccountSettingsPage,
-});
+const sections = [
+  { id: "profile", label: "Profil", icon: UserIcon },
+  { id: "email", label: "E-mail-cím", icon: MailIcon },
+  { id: "password", label: "Jelszó", icon: KeyRoundIcon },
+  { id: "connections", label: "Összekapcsolt fiókok", icon: LinkIcon },
+  { id: "delete", label: "Fiók törlése", icon: Trash2Icon },
+] as const;
 
-function AccountSettingsPage() {
-  const { data: accounts = [] } = useQuery(accountsQuery);
-  const hasPassword = accounts.some((a) => a.providerId === "credential");
-  const github = accounts.find((a) => a.providerId === "github");
+export type SettingsSection = (typeof sections)[number]["id"];
+
+export const isSettingsSection = (value: unknown): value is SettingsSection => sections.some((s) => s.id === value);
+
+/**
+ * Account settings, available on every page: opened by the `settings` search param (see routes/__root.tsx),
+ * which names the section. So it can be linked to and survives the round trip to GitHub.
+ */
+export function AccountSettingsDialog({ section }: { section?: SettingsSection }) {
+  const navigate = useNavigate();
+  const open = !!section;
+  const { data: session } = useQuery({ ...sessionQuery, enabled: open });
+  // Stays on the last section while the dialog fades out.
+  const [shown, setShown] = useState<SettingsSection>("profile");
+  if (section && section !== shown) setShown(section);
+
+  const show = (settings?: SettingsSection) =>
+    navigate({
+      to: ".",
+      search: ({ settings: _, ...search }) => (settings ? { ...search, settings } : search),
+      replace: true,
+      resetScroll: false,
+    });
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Fiók</h1>
-      <ProfileCard />
-      <EmailCard />
-      {hasPassword ? <ChangePasswordCard /> : <SetPasswordCard />}
-      <ConnectionsCard githubAccountId={github?.id} canUnlink={accounts.length > 1} />
-      <DeleteAccountCard />
-    </div>
+    <Dialog open={open && !!session} onOpenChange={(open) => !open && void show()}>
+      <DialogContent className="h-[min(40rem,calc(100dvh-3rem))] max-w-[calc(100%-3rem)] gap-0 overflow-hidden p-0 sm:max-w-[min(56rem,calc(100%-4rem))]">
+        <Tabs.Root
+          orientation="vertical"
+          value={shown}
+          onValueChange={(value) => isSettingsSection(value) && void show(value)}
+          className="flex min-h-0 min-w-0 flex-col md:flex-row"
+        >
+          <div className="flex shrink-0 flex-col border-b bg-sidebar md:w-60 md:border-r md:border-b-0">
+            <DialogHeader className="px-5 pt-5 pr-12 pb-3 text-left">
+              <DialogTitle>Fiókbeállítások</DialogTitle>
+              <DialogDescription className="sr-only">Profil, e-mail-cím és jelszó.</DialogDescription>
+            </DialogHeader>
+            <Tabs.List aria-label="Fiókbeállítások" className="flex gap-1 overflow-x-auto p-3 pt-1 md:flex-col">
+              {sections.map(({ id, label, icon: Icon }) => (
+                <Tabs.Trigger
+                  key={id}
+                  value={id}
+                  className="group flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[state=active]:bg-sidebar-accent data-[state=active]:font-medium data-[state=active]:text-sidebar-accent-foreground"
+                >
+                  <Icon className="size-4 shrink-0 group-data-[state=active]:text-brand" aria-hidden />
+                  {label}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+          </div>
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6 md:pt-12">{session && <Sections session={session} />}</div>
+        </Tabs.Root>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function ProfileCard() {
-  const { session } = useActiveOrg();
-  const { queryClient } = Route.useRouteContext();
+function Sections({ session }: { session: Session }) {
+  const { data: accounts, isPending } = useQuery(accountsQuery);
+  const loading = isPending && <Spinner className="mx-auto" />;
+
+  return (
+    <>
+      <Section id="profile">
+        <ProfileCard session={session} />
+      </Section>
+      <Section id="email">
+        <EmailCard session={session} />
+      </Section>
+      <Section id="password">
+        {loading}
+        {accounts && (accounts.some((a) => a.providerId === "credential") ? <ChangePasswordCard /> : <SetPasswordCard session={session} />)}
+      </Section>
+      <Section id="connections">
+        {loading}
+        {accounts && (
+          <ConnectionsCard githubAccountId={accounts.find((a) => a.providerId === "github")?.id} canUnlink={accounts.length > 1} />
+        )}
+      </Section>
+      <Section id="delete">
+        <DeleteAccountCard session={session} />
+      </Section>
+    </>
+  );
+}
+
+/** Stays mounted while hidden, so switching sections doesn't lose what was typed. */
+function Section({ id, children }: { id: SettingsSection; children: ReactNode }) {
+  return (
+    <Tabs.Content value={id} forceMount className="rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=inactive]:hidden">
+      {children}
+    </Tabs.Content>
+  );
+}
+
+function ProfileCard({ session }: { session: Session }) {
+  const queryClient = useQueryClient();
   const [name, setName] = useState(session.user.name);
   const [username, setUsername] = useState(session.user.displayUsername ?? session.user.username ?? "");
   const check = useUsernameCheck(username, session.user.username);
@@ -114,8 +199,7 @@ function ProfileCard() {
   );
 }
 
-function EmailCard() {
-  const { session } = useActiveOrg();
+function EmailCard({ session }: { session: Session }) {
   const [status, setStatus] = useState<Status>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
@@ -232,8 +316,7 @@ function ChangePasswordCard() {
 }
 
 /** GitHub-only users have no password; a reset link lets them add one. */
-function SetPasswordCard() {
-  const { session } = useActiveOrg();
+function SetPasswordCard({ session }: { session: Session }) {
   const [status, setStatus] = useState<Status>(null);
   const [loading, setLoading] = useState(false);
 
@@ -262,7 +345,7 @@ function SetPasswordCard() {
 
 function ConnectionsCard({ githubAccountId, canUnlink }: { githubAccountId?: string; canUnlink: boolean }) {
   const githubLinked = !!githubAccountId;
-  const { queryClient } = Route.useRouteContext();
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
 
   return (
@@ -299,7 +382,9 @@ function ConnectionsCard({ githubAccountId, canUnlink }: { githubAccountId?: str
                 loading={loading}
                 onClick={async () => {
                   setLoading(true);
-                  const { error } = await authClient.linkSocial({ provider: "github", callbackURL: "/settings" });
+                  // Come back to this page with the dialog still open.
+                  const callbackURL = window.location.pathname + window.location.search;
+                  const { error } = await authClient.linkSocial({ provider: "github", callbackURL });
                   if (error) {
                     setLoading(false);
                     toast.error(errorMessage(error, "A GitHub most nem érhető el"));
@@ -316,8 +401,7 @@ function ConnectionsCard({ githubAccountId, canUnlink }: { githubAccountId?: str
   );
 }
 
-function DeleteAccountCard() {
-  const { session } = useActiveOrg();
+function DeleteAccountCard({ session }: { session: Session }) {
   const [status, setStatus] = useState<Status>(null);
   const [loading, setLoading] = useState(false);
 

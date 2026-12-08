@@ -44,7 +44,15 @@ function LoginPage() {
     const callbackURL = `/email-verified?next=${encodeURIComponent(redirectTo)}`;
     const isEmail = data.identifier.includes("@");
     const { error } = isEmail
-      ? await authClient.signIn.email({ email: data.identifier, password: data.password, callbackURL })
+      ? await authClient.signIn.email(
+          { email: data.identifier, password: data.password, callbackURL },
+          {
+            // Better Auth would also send a successful sign-in to callbackURL; we navigate ourselves below.
+            onSuccess: (ctx) => {
+              ctx.data.redirect = false;
+            },
+          },
+        )
       : await authClient.signIn.username({ username: data.identifier, password: data.password });
     setLoading(false);
 
@@ -56,7 +64,7 @@ function LoginPage() {
     }
     await refreshAuth(queryClient);
     await navigate({ to: redirectTo });
-    toast.success("Üdv újra itt!");
+    toast.success("Sikeres bejelentkezés");
   }
 
   return (

@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** How many organizations a user on the free tier can own. There are no paid tiers yet, so it applies to everyone. */
+export const FREE_ORGANIZATION_LIMIT = 3;
+
 /** Roles a member can hold inside an organization. Matches Better Auth's defaults. */
 export const ORG_ROLES = ["owner", "admin", "member"] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];

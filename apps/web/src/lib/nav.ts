@@ -4,7 +4,6 @@ import {
   LayoutDashboardIcon,
   ListTodoIcon,
   MessagesSquareIcon,
-  SettingsIcon,
   UsersIcon,
 } from "lucide-react";
 
@@ -18,7 +17,6 @@ export const workspaceNav = [
 export const manageNav = [
   { to: "/members", label: "Tagok", icon: UsersIcon, description: "Hívj meg másokat, és kezeld a szerepköröket." },
   { to: "/organization", label: "Szervezet", icon: Building2Icon, description: "Név, URL-azonosító és egyéb beállítások." },
-  { to: "/settings", label: "Fiók", icon: SettingsIcon, description: "Profil, e-mail-cím és jelszó." },
 ] as const;
 
 export const homeNav = { to: "/dashboard", label: "Áttekintés", icon: LayoutDashboardIcon } as const;

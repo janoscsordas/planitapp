@@ -1,10 +1,9 @@
-import { Link, Outlet, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { useRealtime } from "@/lib/realtime";
-import { activeOrganizationQuery, organizationsQuery, refreshAuth, requireSession, sessionQuery } from "@/lib/session";
-import { ChevronsUpDownIcon, LogOutIcon, PlusIcon, SettingsIcon, WifiOffIcon } from "lucide-react";
+import { activeOrganizationQuery, organizationsQuery, requireSession, sessionQuery } from "@/lib/session";
+import { Building2Icon, ChevronsUpDownIcon, PlusIcon, WifiOffIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
@@ -16,11 +15,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/user-avatar";
+import { UserMenu } from "@/components/user-menu";
 
 /**
  * Signed-in area. Guarantees a session AND an active organization the user belongs to;
@@ -29,20 +29,20 @@ import { UserAvatar } from "@/components/user-avatar";
 export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ context: { queryClient }, location }) => {
     let session = await requireSession(queryClient, location.href);
-    const orgs = await queryClient.ensureQueryData(organizationsQuery);
+    const orgs = await queryClient.query({ ...organizationsQuery, staleTime: "static" });
 
     let organizationId = session.session.activeOrganizationId;
     if (!organizationId || !orgs.some((o) => o.id === organizationId)) {
       const first = orgs[0];
       if (!first) throw redirect({ to: "/onboarding" });
       await authClient.organization.setActive({ organizationId: first.id });
-      session = (await queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 }))!;
+      session = (await queryClient.query({ ...sessionQuery, staleTime: 0 }))!;
       organizationId = first.id;
     }
 
     return { session, organizationId };
   },
-  loader: ({ context: { queryClient, organizationId } }) => queryClient.ensureQueryData(activeOrganizationQuery(organizationId)),
+  loader: ({ context: { queryClient, organizationId } }) => queryClient.query({ ...activeOrganizationQuery(organizationId), staleTime: "static" }),
   component: AppLayout,
 });
 
@@ -59,7 +59,7 @@ function AppLayout() {
       <SidebarProvider defaultOpen={!document.cookie.includes("sidebar_state=false")}>
         <AppSidebar
           header={<OrgSwitcher activeId={org?.id ?? organizationId} activeName={org?.name} />}
-          footer={<UserMenu user={session.user} />}
+          footer={<SidebarUserMenu user={session.user} />}
         />
         {/* Fixed-height panel (viewport minus the inset margins): only #app-scroll scrolls, so its border stays in view. */}
         <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border">
@@ -124,7 +124,10 @@ function OrgSwitcher({ activeId, activeName }: { activeId: string; activeName?: 
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => navigate({ to: "/onboarding" })}>
+        <DropdownMenuItem onSelect={() => navigate({ to: "/orgs" })}>
+          <Building2Icon /> Összes szervezet
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate({ to: "/orgs", search: { create: true } })}>
           <PlusIcon /> Új szervezet
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -139,21 +142,14 @@ interface MenuUser {
   displayUsername?: string | null;
 }
 
-function UserMenu({ user }: { user: MenuUser }) {
-  const { queryClient } = Route.useRouteContext();
-  const navigate = useNavigate();
-
-  async function signOut() {
-    await authClient.signOut();
-    await refreshAuth(queryClient);
-    queryClient.clear();
-    await navigate({ to: "/login" });
-    toast.success("Kijelentkeztél");
-  }
-
+function SidebarUserMenu({ user }: { user: MenuUser }) {
+  const { setOpenMobile } = useSidebar();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <UserMenu
+      side="top"
+      align="start"
+      onSelect={() => setOpenMobile(false)}
+      trigger={
         <SidebarMenuButton size="lg" aria-label="Fiókmenü">
           <UserAvatar name={user.name} image={user.image} size="sm" />
           <span className="grid flex-1 leading-tight">
@@ -162,17 +158,7 @@ function UserMenu({ user }: { user: MenuUser }) {
           </span>
           <ChevronsUpDownIcon />
         </SidebarMenuButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="min-w-52">
-        <DropdownMenuItem asChild>
-          <Link to="/settings">
-            <SettingsIcon /> Fiókbeállítások
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={signOut}>
-          <LogOutIcon /> Kijelentkezés
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    />
   );
 }

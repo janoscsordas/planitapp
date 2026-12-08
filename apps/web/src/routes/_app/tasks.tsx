@@ -17,7 +17,7 @@ import { TaskDialog } from "@/components/tasks/task-dialog";
 export const Route = createFileRoute("/_app/tasks")({
   /** `task` is the open one, so a task can be linked to. */
   validateSearch: z.object({ task: z.string().optional() }),
-  loader: ({ context: { queryClient, organizationId } }) => queryClient.ensureQueryData(tasksQuery(organizationId)),
+  loader: ({ context: { queryClient, organizationId } }) => queryClient.query({ ...tasksQuery(organizationId), staleTime: "static" }),
   component: TasksPage,
 });
 

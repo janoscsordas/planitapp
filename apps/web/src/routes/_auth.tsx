@@ -1,6 +1,7 @@
-import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
+import { Link, Outlet, createFileRoute, useMatch } from "@tanstack/react-router";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { HeaderUserMenu } from "@/components/user-menu";
 import { cn } from "@/lib/utils";
 
 /** Split layout shared by sign-in, sign-up, onboarding and email landing pages. */
@@ -12,7 +13,10 @@ export const Route = createFileRoute("/_auth")({
           <Link to="/">
             <Logo />
           </Link>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <OnboardingUserMenu />
+          </div>
         </header>
         <main className="flex flex-1 items-center justify-center px-6 py-10">
           <div className="w-full max-w-sm">
@@ -24,6 +28,12 @@ export const Route = createFileRoute("/_auth")({
     </div>
   ),
 });
+
+/** Onboarding is the page of this layout where users may be stuck signed in without an organization. */
+function OnboardingUserMenu() {
+  const session = useMatch({ from: "/_auth/onboarding", shouldThrow: false, select: (match) => match.context.session });
+  return session && <HeaderUserMenu session={session} />;
+}
 
 // Widths of the placeholder text lines on each card of the decorative board.
 const columns = [

@@ -1,6 +1,10 @@
 import { HTTPException } from "hono/http-exception";
+import { asc, count, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { AVATAR_MAX_BYTES } from "@planit/shared";
 import { auth } from "../auth";
+import { db } from "../db";
+import { member, organization } from "../db/schema";
 import { createRouter } from "../lib/hono";
 import { sniffImageType, storage } from "../lib/storage";
 import { requireAuth } from "../middleware/auth";
@@ -8,6 +12,20 @@ import { requireAuth } from "../middleware/auth";
 export const meRoutes = createRouter()
   .use(requireAuth)
   .get("/", (c) => c.json({ user: c.var.user! }))
+
+  /** The user's organizations. Unlike Better Auth's own list, it includes their role and the number of members. */
+  .get("/organizations", async (c) => {
+    const everyone = alias(member, "everyone");
+    const organizations = await db
+      .select({ id: organization.id, name: organization.name, role: member.role, memberCount: count(everyone.id) })
+      .from(member)
+      .innerJoin(organization, eq(organization.id, member.organizationId))
+      .innerJoin(everyone, eq(everyone.organizationId, organization.id))
+      .where(eq(member.userId, c.var.user!.id))
+      .groupBy(organization.id, member.role)
+      .orderBy(asc(organization.name));
+    return c.json({ organizations });
+  })
 
   .post("/avatar", async (c) => {
     const user = c.var.user!;

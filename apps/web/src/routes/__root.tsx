@@ -1,10 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext, Link } from "@tanstack/react-router";
+import { AccountSettingsDialog, isSettingsSection, type SettingsSection } from "@/components/account-settings-dialog";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  component: () => <Outlet />,
+  /** `settings` opens that section of the account settings dialog on top of any page. */
+  validateSearch: ({ settings }: Record<string, unknown>): { settings?: SettingsSection } =>
+    isSettingsSection(settings) ? { settings } : {},
+  component: RootLayout,
   notFoundComponent: () => (
     <div className="grid min-h-dvh place-items-center p-6">
       <Empty>
@@ -23,3 +27,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     </div>
   ),
 });
+
+function RootLayout() {
+  const { settings } = Route.useSearch();
+  return (
+    <>
+      <Outlet />
+      <AccountSettingsDialog section={settings} />
+    </>
+  );
+}

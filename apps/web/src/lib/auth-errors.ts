@@ -1,3 +1,5 @@
+import { FREE_ORGANIZATION_LIMIT } from "@planit/shared";
+
 /** Hungarian messages for the Better Auth error codes users can run into. Other codes get the caller's fallback. */
 export const authErrors: Record<string, string> = {
   // Account
@@ -28,7 +30,7 @@ export const authErrors: Record<string, string> = {
   ORGANIZATION_SLUG_ALREADY_TAKEN: "Ez az URL-azonosító már foglalt",
   ORGANIZATION_NOT_FOUND: "A szervezet nem található",
   ORGANIZATION_MEMBERSHIP_LIMIT_REACHED: "A szervezet elérte a maximális taglétszámot",
-  YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS: "Elérted a szervezetek maximális számát",
+  YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS: `Az ingyenes csomagban legfeljebb ${FREE_ORGANIZATION_LIMIT} saját szervezeted lehet`,
   USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION: "Ez a felhasználó már tagja a szervezetnek",
   USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION: "Ezt a felhasználót már meghívták a szervezetbe",
   USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION: "Ez a felhasználó nem tagja a szervezetnek",

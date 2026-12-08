@@ -70,6 +70,9 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 - Avatars: cropped/resized to 256px in the browser, validated by file signature, stored under `UPLOADS_DIR`
 - Onboarding: choose between joining a team (live list of pending invitations, or paste an invite link)
   and creating an organization
+- Organizations page (`/orgs`): everything the user owns or belongs to, pending invitations, create or join
+- Account settings open as a dialog from the user menu on any page (`?settings=profile`)
+- Free tier: a user can own up to 3 organizations (`FREE_ORGANIZATION_LIMIT`); memberships don't count
 - Organizations: create, switch, rename, delete, leave
 - Members: invite by email (admin/member), resend or cancel invitations, change roles, remove members
 - Invite links (`/join/<token>`): role, expiry and usage limit; copy and revoke. Only owners can create admin links

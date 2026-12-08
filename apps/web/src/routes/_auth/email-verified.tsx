@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_auth/email-verified")({
     if (search.error) return;
     // The link signed the user in (or updated their email): drop the cached session and continue.
     await refreshAuth(context.queryClient);
-    if (await context.queryClient.ensureQueryData(sessionQuery)) toast.success("E-mail-cím megerősítve");
+    if (await context.queryClient.query({ ...sessionQuery, staleTime: "static" })) toast.success("E-mail-cím megerősítve");
     throw redirect({ to: safeRedirect(search.next) });
   },
   component: EmailVerifiedError,
