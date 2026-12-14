@@ -108,6 +108,12 @@
   html {
     @apply bg-background text-foreground antialiased;
   }
+  /* Pages with links to their own sections opt in. Everywhere else, navigating should jump to the top at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    html:has([data-smooth-scroll]) {
+      scroll-behavior: smooth;
+    }
+  }
 
   /* Slim floating scrollbars. The transparent border insets the thumb from the edge. */
   ::-webkit-scrollbar {
@@ -135,5 +141,60 @@
       scrollbar-width: thin;
       scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
     }
+  }
+}
+
+/* components/mascot.tsx */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-body {
+    animation: mascot-bob 3.2s ease-in-out infinite;
+  }
+  .mascot-shadow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mascot-shadow 3.2s ease-in-out infinite;
+  }
+  .mascot-look {
+    animation: mascot-look 6s ease-in-out infinite;
+  }
+  .mascot-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mascot-blink 4.6s linear infinite;
+  }
+}
+@keyframes mascot-bob {
+  50% {
+    transform: translateY(5px);
+  }
+}
+@keyframes mascot-shadow {
+  50% {
+    transform: scaleX(1.08);
+  }
+}
+@keyframes mascot-look {
+  0%,
+  20%,
+  100% {
+    transform: none;
+  }
+  30%,
+  50% {
+    transform: translateX(-6px);
+  }
+  60%,
+  80% {
+    transform: translate(5px, 3px);
+  }
+}
+@keyframes mascot-blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.08);
   }
 }

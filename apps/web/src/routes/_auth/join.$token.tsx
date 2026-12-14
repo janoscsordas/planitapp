@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { roleLabel } from "@planit/shared";
-import { authClient } from "@/lib/auth-client";
 import { api, unwrap } from "@/lib/api";
 import { refreshAuth, requireSession } from "@/lib/session";
 import { errorMessage } from "@/lib/utils";
@@ -41,30 +40,30 @@ function JoinPage() {
     );
   }
 
+  const { organization, role, memberCount, alreadyMember } = preview;
+
   async function join() {
     setLoading(true);
     setError(null);
     try {
-      const { organizationId } = await unwrap(api.join[":token"].$post({ param: { token } }));
-      await authClient.organization.setActive({ organizationId });
+      await unwrap(api.join[":token"].$post({ param: { token } }));
       await refreshAuth(queryClient);
       queryClient.removeQueries({ queryKey: ["organization"] });
-      await navigate({ to: "/dashboard" });
-      if (!preview?.alreadyMember) toast.success(`Csatlakoztál: ${preview?.organization.name}`);
+      await navigate({ to: "/$orgSlug", params: { orgSlug: organization.slug } });
+      if (!alreadyMember) toast.success(`Csatlakoztál: ${organization.name}`);
     } catch (err) {
       setError(errorMessage(err, "Nem sikerült csatlakozni"));
       setLoading(false);
     }
   }
 
-  const { organization, role, memberCount, alreadyMember } = preview;
   return (
     <AuthPage
       title={`Meghívó: ${organization.name}`}
       description={
         <>
           {alreadyMember ? (
-            <>Már tagja vagy ennek a szervezetnek.</>
+            <>Már tagja vagy ennek a projektnek.</>
           ) : (
             <>
               Meghívtak ide: <strong>{organization.name}</strong> (szerepkör: <strong>{roleLabel(role)}</strong>). Jelenlegi taglétszám:{" "}
@@ -76,7 +75,7 @@ function JoinPage() {
     >
       {error && <StatusAlert>{error}</StatusAlert>}
       <LoadingButton onClick={join} loading={loading}>
-        {alreadyMember ? "Szervezet megnyitása" : "Csatlakozás"}
+        {alreadyMember ? "Projekt megnyitása" : "Csatlakozás"}
       </LoadingButton>
     </AuthPage>
   );

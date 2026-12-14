@@ -11,7 +11,7 @@ import { TextField } from "@/components/form-fields";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadingButton } from "@/components/loading-button";
 
-export const Route = createFileRoute("/_app/organization")({
+export const Route = createFileRoute("/$orgSlug/project")({
   component: OrganizationSettingsPage,
 });
 
@@ -22,10 +22,10 @@ function OrganizationSettingsPage() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState<"save" | "leave" | "delete" | null>(null);
 
-  /** After leaving/deleting, the layout guard picks another org or sends the user to onboarding. */
+  /** After leaving/deleting. Without any organization left, /projects leads to onboarding. */
   async function goElsewhere() {
     queryClient.clear();
-    await navigate({ to: "/dashboard" });
+    await navigate({ to: "/projects" });
   }
 
   async function onSave(e: React.FormEvent<HTMLFormElement>) {
@@ -37,24 +37,24 @@ function OrganizationSettingsPage() {
     const { error } = await authClient.organization.update({ organizationId: org.id, data });
     setLoading(null);
     if (error) {
-      toast.error(errorMessage(error, "Nem sikerült menteni a szervezetet"));
+      toast.error(errorMessage(error, "Nem sikerült menteni a projektet"));
       return;
     }
-    toast.success("Szervezet mentve");
+    toast.success("Projekt mentve");
     await queryClient.invalidateQueries({ queryKey: ["organization", org.id] });
     await queryClient.invalidateQueries({ queryKey: ["organizations"] });
   }
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Szervezet</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Projekt</h1>
 
       <SectionCard title="Általános">
         <form onSubmit={onSave} noValidate>
           <SectionBody>
             <div className="grid max-w-md gap-5">
-              <TextField label="Név" placeholder="Minta Kft." name="name" defaultValue={org.name} error={errors.name} disabled={!canManage} />
-              <TextField label="URL-azonosító" placeholder="minta" name="slug" defaultValue={org.slug} error={errors.slug} disabled={!canManage} />
+              <TextField label="Név" placeholder="Minta projekt" name="name" defaultValue={org.name} error={errors.name} disabled={!canManage} />
+              <TextField label="URL-azonosító" placeholder="minta-projekt" name="slug" defaultValue={org.slug} error={errors.slug} disabled={!canManage} />
             </div>
           </SectionBody>
           {canManage && (
@@ -68,7 +68,7 @@ function OrganizationSettingsPage() {
       </SectionCard>
 
       {!isOwner && (
-        <SectionCard title="Kilépés a szervezetből" description={"Amíg újra meg nem hívnak, nem férsz hozzá a szervezethez."}>
+        <SectionCard title="Kilépés a projektből" description={"Amíg újra meg nem hívnak, nem férsz hozzá a projekthez."}>
           <SectionBody>
             <ConfirmDialog
               title={`Kilépsz innen: ${org.name}?`}
@@ -84,7 +84,7 @@ function OrganizationSettingsPage() {
                 const { error } = await authClient.organization.leave({ organizationId: org.id });
                 setLoading(null);
                 if (error) {
-                  toast.error(errorMessage(error, "Nem sikerült kilépni a szervezetből"));
+                  toast.error(errorMessage(error, "Nem sikerült kilépni a projektből"));
                   return;
                 }
                 toast.success(`Kiléptél innen: ${org.name}`);
@@ -98,18 +98,18 @@ function OrganizationSettingsPage() {
       {isOwner && (
         <SectionCard
           danger
-          title="Szervezet törlése"
-          description="Véglegesen törli a szervezetet a tagságokkal és minden adatával együtt."
+          title="Projekt törlése"
+          description="Véglegesen törli a projektet a tagságokkal és minden adatával együtt."
         >
           <SectionBody>
             <ConfirmDialog
-              title={`Törlöd ezt a szervezetet: ${org.name}?`}
-              description="Ez véglegesen törli a szervezetet a tagságokkal és minden adatával együtt. Nem vonható vissza."
-              confirmLabel="Szervezet törlése"
+              title={`Törlöd ezt a projektet: ${org.name}?`}
+              description="Ez véglegesen törli a projektet a tagságokkal és minden adatával együtt. Nem vonható vissza."
+              confirmLabel="Projekt törlése"
               confirmText={org.slug}
               trigger={
                 <LoadingButton variant="destructive" loading={loading === "delete"} className="justify-self-start">
-                  Szervezet törlése
+                  Projekt törlése
                 </LoadingButton>
               }
               onConfirm={async () => {
@@ -117,10 +117,10 @@ function OrganizationSettingsPage() {
                 const { error } = await authClient.organization.delete({ organizationId: org.id });
                 setLoading(null);
                 if (error) {
-                  toast.error(errorMessage(error, "Nem sikerült törölni a szervezetet"));
+                  toast.error(errorMessage(error, "Nem sikerült törölni a projektet"));
                   return;
                 }
-                toast.success(`Szervezet törölve: ${org.name}`);
+                toast.success(`Projekt törölve: ${org.name}`);
                 await goElsewhere();
               }}
             />

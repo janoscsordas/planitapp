@@ -34,11 +34,11 @@ export function UserMenu({ trigger, onSelect, side, align }: UserMenuProps) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} className="min-w-52">
-        {/* Without organizations, /orgs would only lead to /onboarding. */}
+        {/* Without organizations, /projects would only lead to /onboarding. */}
         {orgs && orgs.length > 0 && (
           <DropdownMenuItem asChild onSelect={onSelect}>
-            <Link to="/orgs">
-              <Building2Icon /> Szervezeteim
+            <Link to="/projects">
+              <Building2Icon /> Projektjeim
             </Link>
           </DropdownMenuItem>
         )}

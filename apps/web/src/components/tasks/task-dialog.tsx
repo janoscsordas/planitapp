@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { hu } from "react-day-picker/locale/hu";
 import { CalendarIcon, ChevronDownIcon, Trash2Icon, XIcon } from "lucide-react";
 import {
@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FieldGroup } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldShell, SelectField, TextField, TextareaField } from "@/components/form-fields";
 import { LoadingButton } from "@/components/loading-button";
@@ -47,6 +48,7 @@ interface TaskDialogProps {
   defaultStatus?: TaskStatus;
   members: TaskMember[];
   canDelete?: boolean;
+  /** Called once the closing animation is over, so it can unmount this. */
   onClose: () => void;
   /** Rejects when saving failed; the dialog then stays open. */
   onCreate: (values: Values) => Promise<unknown>;
@@ -54,6 +56,7 @@ interface TaskDialogProps {
   onDelete: () => void;
 }
 
+/** A new task is a quick form in a dialog. An existing one opens in a sheet, which has room for long descriptions and keeps the board in view. */
 export function TaskDialog({ task, defaultStatus = "todo", members, canDelete, onClose, onCreate, onEdit, onDelete }: TaskDialogProps) {
   // What the user started from. `task` itself keeps changing as others edit it.
   const [initialTask] = useState(task);
@@ -65,6 +68,13 @@ export function TaskDialog({ task, defaultStatus = "todo", members, canDelete, o
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(true);
+  const closing = useRef(false); // tells apart closing from being unmounted by a navigation
+
+  function close() {
+    closing.current = true;
+    setOpen(false);
+  }
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) => setValues((current) => ({ ...current, [key]: value }));
   const dirty = !same(initial, values);
@@ -81,77 +91,101 @@ export function TaskDialog({ task, defaultStatus = "todo", members, canDelete, o
     const isMember = (id: string) => members.some((m) => m.id === id);
     const next: Values = { ...data, assigneeIds: data.assigneeIds.filter(isMember) };
     const changes = changedFields({ ...initial, assigneeIds: initial.assigneeIds.filter(isMember) }, next);
-    if (task && Object.keys(changes).length === 0) return onClose();
+    if (task && Object.keys(changes).length === 0) return close();
 
     setSaving(true);
     try {
       await (task ? onEdit(changes) : onCreate(next));
-      onClose();
+      close();
     } catch {
       setSaving(false); // the mutation has already shown the error
     }
   }
 
-  return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
-      <DialogContent
-        className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl"
-        // A stray click shouldn't throw away what was typed.
-        onInteractOutside={(e) => dirty && e.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>{task ? "Feladat szerkesztése" : "Új feladat"}</DialogTitle>
-          <DialogDescription className={cn(!task && "sr-only")}>
-            {task
-              ? `Létrehozva: ${new Date(task.createdAt).toLocaleDateString("hu-HU")}${author ? ` · ${author}` : ""}`
-              : "Add meg a feladat adatait."}
-          </DialogDescription>
-        </DialogHeader>
+  const contentProps = {
+    // A stray click shouldn't throw away what was typed.
+    onInteractOutside: (e: Event) => dirty && e.preventDefault(),
+    // Runs after the content has animated out and is gone.
+    onCloseAutoFocus: () => closing.current && onClose(),
+  };
 
-        <form onSubmit={onSubmit} noValidate className="grid gap-6">
-          <FieldGroup className="gap-5">
-            {changedByOthers && (
-              <StatusAlert tone="info">Ezt a feladatot közben módosították. Mentéskor csak az általad átírt mezők változnak.</StatusAlert>
-            )}
-            <TextField label="Feladat neve" placeholder="Pl. Kezdőlap megtervezése" value={values.title} onChange={(e) => set("title", e.target.value)} error={errors.title} autoFocus={!task} />
-            <TextareaField
-              label="Leírás"
-              placeholder="Részletek, linkek, tudnivalók…"
-              value={values.description}
-              onChange={(e) => set("description", e.target.value)}
-              error={errors.description}
-              className="max-h-64 min-h-24"
+  const content = (
+    <>
+      <DialogHeader className={cn(task && "border-b p-4 pr-12 text-left sm:px-6")}>
+        <DialogTitle>{task ? "Feladat szerkesztése" : "Új feladat"}</DialogTitle>
+        <DialogDescription className={cn(!task && "sr-only")}>
+          {task
+            ? `Létrehozva: ${new Date(task.createdAt).toLocaleDateString("hu-HU")}${author ? ` · ${author}` : ""}`
+            : "Add meg a feladat adatait."}
+        </DialogDescription>
+      </DialogHeader>
+
+      <form onSubmit={onSubmit} noValidate className={task ? "flex min-h-0 flex-1 flex-col" : "grid gap-6"}>
+        <FieldGroup className={cn("gap-5", task && "min-h-0 flex-1 overflow-y-auto p-4 sm:p-6")}>
+          {changedByOthers && (
+            <StatusAlert tone="info">Ezt a feladatot közben módosították. Mentéskor csak az általad átírt mezők változnak.</StatusAlert>
+          )}
+          <TextField label="Feladat neve" placeholder="Pl. Kezdőlap megtervezése" value={values.title} onChange={(e) => set("title", e.target.value)} error={errors.title} autoFocus={!task} />
+          <TextareaField
+            label="Leírás"
+            placeholder="Részletek, linkek, tudnivalók…"
+            value={values.description}
+            onChange={(e) => set("description", e.target.value)}
+            error={errors.description}
+            className={task ? "min-h-40" : "max-h-64 min-h-24"}
+          />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <SelectField label="Állapot" options={statusOptions} value={values.status} onValueChange={(v) => set("status", v as TaskStatus)} />
+            <SelectField label="Prioritás" options={priorityOptions} value={values.priority} onValueChange={(v) => set("priority", v as TaskPriority)} />
+            <DueDateField value={values.dueDate} onChange={(v) => set("dueDate", v)} error={errors.dueDate} />
+            <AssigneesField members={members} value={values.assigneeIds} onChange={(v) => set("assigneeIds", v)} error={errors.assigneeIds} />
+          </div>
+        </FieldGroup>
+
+        <DialogFooter className={cn(task && "flex-row justify-end border-t p-4 sm:px-6")}>
+          {task && canDelete && (
+            <ConfirmDialog
+              title="Törlöd ezt a feladatot?"
+              description={task.title}
+              confirmLabel="Törlés"
+              onConfirm={onDelete}
+              trigger={
+                <Button type="button" variant="ghost" disabled={saving} className="mr-auto text-destructive hover:text-destructive">
+                  <Trash2Icon /> Törlés
+                </Button>
+              }
             />
-            <div className="grid gap-5 sm:grid-cols-2">
-              <SelectField label="Állapot" options={statusOptions} value={values.status} onValueChange={(v) => set("status", v as TaskStatus)} />
-              <SelectField label="Prioritás" options={priorityOptions} value={values.priority} onValueChange={(v) => set("priority", v as TaskPriority)} />
-              <DueDateField value={values.dueDate} onChange={(v) => set("dueDate", v)} error={errors.dueDate} />
-              <AssigneesField members={members} value={values.assigneeIds} onChange={(v) => set("assigneeIds", v)} error={errors.assigneeIds} />
-            </div>
-          </FieldGroup>
+          )}
+          <Button type="button" variant="outline" disabled={saving} onClick={close}>
+            Mégse
+          </Button>
+          <LoadingButton type="submit" loading={saving}>
+            {task ? "Mentés" : "Létrehozás"}
+          </LoadingButton>
+        </DialogFooter>
+      </form>
+    </>
+  );
 
-          <DialogFooter>
-            {task && canDelete && (
-              <ConfirmDialog
-                title="Törlöd ezt a feladatot?"
-                description={task.title}
-                confirmLabel="Törlés"
-                onConfirm={onDelete}
-                trigger={
-                  <Button type="button" variant="ghost" disabled={saving} className="text-destructive hover:text-destructive sm:mr-auto">
-                    <Trash2Icon /> Törlés
-                  </Button>
-                }
-              />
-            )}
-            <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-              Mégse
-            </Button>
-            <LoadingButton type="submit" loading={saving}>
-              {task ? "Mentés" : "Létrehozás"}
-            </LoadingButton>
-          </DialogFooter>
-        </form>
+  const rootProps = { open, onOpenChange: (next: boolean) => !next && !saving && close() };
+  return task ? (
+    <Sheet {...rootProps}>
+      <SheetContent
+        {...contentProps}
+        className="w-full gap-0 outline-none sm:max-w-xl"
+        // Not the first field: people often open a task just to read it, and its name would be selected, ready to be overwritten.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+      >
+        {content}
+      </SheetContent>
+    </Sheet>
+  ) : (
+    <Dialog {...rootProps}>
+      <DialogContent {...contentProps} className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
+        {content}
       </DialogContent>
     </Dialog>
   );

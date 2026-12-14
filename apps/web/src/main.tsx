@@ -17,7 +17,7 @@ const router = createRouter({
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,
-  // The signed-in pages scroll inside this element instead of the window (see routes/_app.tsx).
+  // The signed-in pages scroll inside this element instead of the window (see routes/$orgSlug.tsx).
   scrollToTopSelectors: ["#app-scroll"],
 });
 

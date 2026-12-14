@@ -33,7 +33,7 @@ app.route("/uploads", uploadRoutes);
 app.use(sessionMiddleware);
 
 // Everything chained here is part of the typed RPC client (`AppType`) used by the web app.
-const routes = app
+export const routes = app
   .route("/me", meRoutes)
   .route("/invite-links", inviteLinkRoutes)
   .route("/join", joinRoutes)
@@ -53,7 +53,7 @@ app.notFound((c) => c.json({ error: "Nem található" }, 404));
 
 export type AppType = typeof routes;
 
-const server = Bun.serve<SocketData>({
+export const server = Bun.serve<SocketData>({
   port: env.PORT,
   // Upgrades bypass Hono: its middleware would try to add headers to a response that doesn't exist.
   fetch: (req, server) => (new URL(req.url).pathname === "/api/ws" ? upgradeToWebSocket(req, server) : app.fetch(req)),

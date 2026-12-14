@@ -52,9 +52,8 @@ function AcceptInvitationPage() {
       setPending(null);
       return;
     }
-    await authClient.organization.setActive({ organizationId: invitation!.organizationId });
     await refreshAuth(queryClient);
-    await navigate({ to: "/dashboard" });
+    await navigate({ to: "/$orgSlug", params: { orgSlug: invitation!.organizationSlug } });
     toast.success(`Csatlakoztál: ${invitation!.organizationName}`);
   }
 

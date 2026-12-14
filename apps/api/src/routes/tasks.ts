@@ -84,7 +84,7 @@ async function setAssignees(tx: Tx, organizationId: string, taskId: string, ids:
       .select({ id: member.id })
       .from(member)
       .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds)));
-    if (found.length !== memberIds.length) throw new HTTPException(400, { message: "Csak a szervezet tagja lehet felelős" });
+    if (found.length !== memberIds.length) throw new HTTPException(400, { message: "Csak a projekt tagja lehet felelős" });
   }
   await tx.delete(taskAssignee).where(eq(taskAssignee.taskId, taskId));
   if (memberIds.length > 0) await tx.insert(taskAssignee).values(memberIds.map((memberId) => ({ taskId, memberId })));

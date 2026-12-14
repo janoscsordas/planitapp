@@ -31,7 +31,7 @@ function OnboardingPage() {
       description="Hogyan szeretnél kezdeni?"
       footer={
         orgs.length > 0 && (
-          <Link to="/dashboard" className={textLink}>
+          <Link to="/projects" className={textLink}>
             Vissza az alkalmazásba
           </Link>
         )
@@ -45,7 +45,7 @@ function OnboardingPage() {
       />
       <ChoiceButton
         icon={PlusIcon}
-        title="Szervezet létrehozása"
+        title="Projekt létrehozása"
         description="Kezdj tiszta lappal, és hívd meg a csapatod."
         onClick={() => setStep("create")}
       />
@@ -125,7 +125,7 @@ function CreateStep({ onBack }: { onBack: () => void }) {
   return (
     <div className="grid">
       <BackButton onClick={onBack} />
-      <AuthPage title="Szervezet létrehozása" description="A csapatod közös helye a feladatoknak, hibajegyeknek és a chatnek.">
+      <AuthPage title="Projekt létrehozása" description="A csapatod közös helye a feladatoknak, hibajegyeknek és a chatnek.">
         <CreateOrgForm />
       </AuthPage>
     </div>

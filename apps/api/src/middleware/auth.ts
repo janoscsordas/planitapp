@@ -45,14 +45,14 @@ export const requireOrg = createMiddleware<{ Variables: OrgVariables }>(async (c
   // The active organization is shared by all tabs of a session, so clients can name the one they mean.
   // Safe to take from the request: membership is checked below either way.
   const organizationId = c.req.header("x-organization-id") ?? session.activeOrganizationId;
-  if (!organizationId) throw new HTTPException(403, { message: "Nincs kiválasztott szervezet" });
+  if (!organizationId) throw new HTTPException(403, { message: "Nincs kiválasztott projekt" });
 
   const [membership] = await db
     .select({ role: member.role })
     .from(member)
     .where(and(eq(member.organizationId, organizationId), eq(member.userId, user.id)))
     .limit(1);
-  if (!membership) throw new HTTPException(403, { message: "Nem vagy tagja ennek a szervezetnek" });
+  if (!membership) throw new HTTPException(403, { message: "Nem vagy tagja ennek a projektnek" });
 
   c.set("organizationId", organizationId);
   c.set("role", membership.role as OrgRole);

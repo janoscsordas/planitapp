@@ -62,21 +62,24 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 - GitHub-only users can add a password through the reset email
 - Change email (approve from the old address, then verify the new one)
 - Change password (signs out other devices)
-- Delete account with email confirmation (blocked while the user owns organizations)
+- Delete account with email confirmation (blocked while the user owns projects)
 - Sign-up with an existing email returns the normal response and emails the account owner instead (no account enumeration)
 - Account setup after verification (`/welcome`): name, username, avatar. GitHub sign-ups get
   their GitHub username when it's free and skip this step
 - Sign in with email or username
 - Avatars: cropped/resized to 256px in the browser, validated by file signature, stored under `UPLOADS_DIR`
 - Onboarding: choose between joining a team (live list of pending invitations, or paste an invite link)
-  and creating an organization
-- Organizations page (`/orgs`): everything the user owns or belongs to, pending invitations, create or join
+  and creating a project
+- Landing page (`/`, signed out only): a working demo of the task board on sample data (`apps/web/src/components/landing`)
+- Projects page (`/projects`): everything the user owns or belongs to, pending invitations, create or join
 - Account settings open as a dialog from the user menu on any page (`?settings=profile`)
-- Free tier: a user can own up to 3 organizations (`FREE_ORGANIZATION_LIMIT`); memberships don't count
-- Organizations: create, switch, rename, delete, leave
+- Free tier: a user can own up to 3 projects (`FREE_ORGANIZATION_LIMIT`); memberships don't count
+- Each project lives at its slug: `/<slug>`, `/<slug>/tasks`, `/<slug>/members`, … New top-level routes must be
+  added to `RESERVED_SLUGS` (`packages/shared/src/auth.ts`), so no project can take them
+- Projects: create, switch, rename, delete, leave. The UI and URLs say "project"; in code, the API and the database
+  they are still `organization`, the name Better Auth's plugin uses
 - Members: invite by email (admin/member), resend or cancel invitations, change roles, remove members
 - Invite links (`/join/<token>`): role, expiry and usage limit; copy and revoke. Only owners can create admin links
-- Each new session starts in the user's oldest organization
 
 ## Scripts
 
@@ -84,6 +87,7 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 | ------------------ | -------------------------------------------------------- |
 | `bun dev`          | Run API and web in watch mode                            |
 | `bun typecheck`    | Typecheck every workspace                                |
+| `bun run test`     | Run the API tests (needs `bun db:up`)                    |
 | `bun db:up`        | Start the local Postgres container                       |
 | `bun db:generate`  | Generate a SQL migration from the Drizzle schema         |
 | `bun db:migrate`   | Apply migrations                                         |
@@ -97,6 +101,10 @@ auth tables with `bun --filter @planit/api auth:generate`, then `bun db:generate
 Use the `requireOrg` middleware (`apps/api/src/middleware/auth.ts`). It checks that the user
 is a member of the organization (the `X-Organization-Id` header, or else the session's active one) and exposes `organizationId` and `role`.
 Filter every query by `organizationId`. `apps/api/src/routes/invite-links.ts` is a complete example.
+
+The access tests (`apps/api/test/access.test.ts`) request every registered route as an outsider and fail if one
+isn't refused. A route that really is open to everyone, or to every signed-in user, has to be listed there.
+They run against a database of their own (`planit_test`), which is recreated each time.
 
 Chain new routers onto `routes` in `apps/api/src/index.ts`, and they appear on the typed client
 in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap calls in
