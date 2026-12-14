@@ -30,7 +30,7 @@ export const membershipsQuery = queryOptions({
 });
 
 /** Only allow same-site relative redirects (prevents open redirects via ?redirect=). */
-export function safeRedirect(target: unknown, fallback = "/orgs"): string {
+export function safeRedirect(target: unknown, fallback = "/projects"): string {
   return typeof target === "string" && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
 }
 

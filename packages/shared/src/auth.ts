@@ -39,12 +39,25 @@ export const signInSchema = z.object({
   password: z.string().min(1, "Add meg a jelszavad"),
 });
 
+/**
+ * Organizations live at /<slug>, so a slug can't be the first part of any other address.
+ * Add new top-level routes here. The last line is kept free for later.
+ */
+const RESERVED_SLUGS = new Set([
+  ...["login", "signup", "forgot-password", "reset-password", "verify-email", "email-verified", "account-deleted"],
+  ...["welcome", "onboarding", "join", "accept-invitation", "projects", "settings"],
+  ...["dashboard", "tasks", "issues", "chat", "members", "organization", "orgs"], // old addresses, redirected by the web app
+  ...["api", "assets", "src", "uploads"],
+  ...["admin", "about", "billing", "blog", "contact", "docs", "help", "pricing", "privacy", "support", "terms"],
+]);
+
 export const orgSlugSchema = z
   .string()
   .trim()
   .min(2, "Az URL-azonosító legalább 2 karakter legyen")
   .max(48, "Az URL-azonosító legfeljebb 48 karakter lehet")
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Csak ékezet nélküli kisbetűt, számot és kötőjelet használj");
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Csak ékezet nélküli kisbetűt, számot és kötőjelet használj")
+  .refine((slug) => !RESERVED_SLUGS.has(slug), "Ez az URL-azonosító nem használható, válassz másikat");
 
 export const createOrgSchema = z.object({
   name: z.string().trim().min(2, "A név legalább 2 karakter legyen").max(80, "A név legfeljebb 80 karakter lehet"),

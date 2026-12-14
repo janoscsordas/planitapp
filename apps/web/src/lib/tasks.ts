@@ -1,13 +1,10 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { CreateTaskInput, MoveTaskInput, Task, TaskStatus, UpdateTaskInput } from "@planit/shared";
-import { api, unwrap } from "./api";
+import { api, inOrg, unwrap } from "./api";
 import { errorMessage } from "./utils";
 
 const tasksKey = (organizationId: string) => ["tasks", organizationId];
-
-/** Pins a request to this organization, whatever another tab has made the session's active one. */
-const inOrg = (organizationId: string) => ({ headers: { "X-Organization-Id": organizationId } });
 
 export const tasksQuery = (organizationId: string) =>
   queryOptions({
@@ -43,7 +40,7 @@ export function inColumn(tasks: Task[], status: TaskStatus): Task[] {
 }
 
 /** Where the server will put the task (see positionBefore in the API), for showing a move before it's confirmed. */
-function guessPosition(tasks: Task[], id: string, { status, beforeId }: MoveTaskInput): number {
+export function guessPosition(tasks: Task[], id: string, { status, beforeId }: MoveTaskInput): number {
   const column = inColumn(tasks, status).filter((t) => t.id !== id);
   const index = column.findIndex((t) => t.id === beforeId);
   if (index === -1) return (column.at(-1)?.position ?? 0) + 1024;

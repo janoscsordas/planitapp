@@ -9,7 +9,7 @@ import {
   inviteMemberSchema,
   roleLabel,
 } from "@planit/shared";
-import { api, unwrap } from "@/lib/api";
+import { api, inOrg, unwrap } from "@/lib/api";
 import { cn, errorMessage } from "@/lib/utils";
 import { authClient } from "@/lib/auth-client";
 import { useActiveOrg } from "@/lib/org";
@@ -24,7 +24,7 @@ import { LoadingButton } from "@/components/loading-button";
 import { SectionBody, SectionCard } from "@/components/section-card";
 import { UserAvatar } from "@/components/user-avatar";
 
-export const Route = createFileRoute("/_app/members")({
+export const Route = createFileRoute("/$orgSlug/members")({
   component: MembersPage,
 });
 
@@ -62,7 +62,7 @@ function MembersPage() {
     <div className="grid gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Tagok</h1>
 
-      {canManage && <InviteForm onInvited={refresh} />}
+      {canManage && <InviteForm organizationId={org.id} onInvited={refresh} />}
       {canManage && <InviteLinksCard organizationId={org.id} isOwner={isOwner} />}
 
       <SectionCard title={`Tagok (${org.members.length})`}>
@@ -89,7 +89,7 @@ function MembersPage() {
                         value={m.role}
                         onValueChange={(role) =>
                           run(`${m.user.name} új szerepköre: ${roleLabel(role)}`, () =>
-                            authClient.organization.updateMemberRole({ memberId: m.id, role: role as "admin" | "member" | "owner" }),
+                            authClient.organization.updateMemberRole({ organizationId: org.id, memberId: m.id, role: role as "admin" | "member" | "owner" }),
                           )
                         }
                       >
@@ -106,14 +106,14 @@ function MembersPage() {
                       </Select>
                       <ConfirmDialog
                         title={`Eltávolítod: ${m.user.name}?`}
-                        description="Amíg újra meg nem hívják, nem fér hozzá a szervezethez."
+                        description="Amíg újra meg nem hívják, nem fér hozzá a projekthez."
                         confirmLabel="Eltávolítás"
                         trigger={
                           <Button variant="ghost" size="sm" className={dangerGhost}>
                             Eltávolítás
                           </Button>
                         }
-                        onConfirm={() => run(`${m.user.name} eltávolítva`, () => authClient.organization.removeMember({ memberIdOrEmail: m.id }))}
+                        onConfirm={() => run(`${m.user.name} eltávolítva`, () => authClient.organization.removeMember({ organizationId: org.id, memberIdOrEmail: m.id }))}
                       />
                     </>
                   ) : (
@@ -145,7 +145,7 @@ function MembersPage() {
                     size="sm"
                     onClick={() =>
                       run(`Meghívó újraküldve: ${inv.email}`, () =>
-                        authClient.organization.inviteMember({ email: inv.email, role: inv.role as "admin" | "member", resend: true }),
+                        authClient.organization.inviteMember({ organizationId: org.id, email: inv.email, role: inv.role as "admin" | "member", resend: true }),
                       )
                     }
                   >
@@ -169,7 +169,7 @@ function MembersPage() {
   );
 }
 
-function InviteForm({ onInvited }: { onInvited: () => Promise<unknown> }) {
+function InviteForm({ organizationId, onInvited }: { organizationId: string; onInvited: () => Promise<unknown> }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   // Bumped to remount the role select after a successful invite: form.reset() can't reset it.
   const [formKey, setFormKey] = useState(0);
@@ -183,7 +183,7 @@ function InviteForm({ onInvited }: { onInvited: () => Promise<unknown> }) {
     if (!data) return;
 
     setLoading(true);
-    const { error } = await authClient.organization.inviteMember(data);
+    const { error } = await authClient.organization.inviteMember({ ...data, organizationId });
     setLoading(false);
     if (error) {
       toast.error(errorMessage(error, "Nem sikerült elküldeni a meghívót"));
@@ -215,18 +215,21 @@ function InviteForm({ onInvited }: { onInvited: () => Promise<unknown> }) {
 function InviteLinksCard({ organizationId, isOwner }: { organizationId: string; isOwner: boolean }) {
   const { queryClient } = Route.useRouteContext();
   const queryKey = ["invite-links", organizationId];
-  const links = useQuery({ queryKey, queryFn: () => unwrap(api["invite-links"].$get()) });
+  const links = useQuery({ queryKey, queryFn: () => unwrap(api["invite-links"].$get({}, inOrg(organizationId))) });
 
   const create = useMutation({
     mutationFn: (form: FormData) =>
       unwrap(
-        api["invite-links"].$post({
-          json: {
-            role: form.get("role") as "admin" | "member",
-            expiresInDays: form.get("expires") === "never" ? null : Number(form.get("expires")),
-            maxUses: form.get("maxUses") === "unlimited" ? null : Number(form.get("maxUses")),
+        api["invite-links"].$post(
+          {
+            json: {
+              role: form.get("role") as "admin" | "member",
+              expiresInDays: form.get("expires") === "never" ? null : Number(form.get("expires")),
+              maxUses: form.get("maxUses") === "unlimited" ? null : Number(form.get("maxUses")),
+            },
           },
-        }),
+          inOrg(organizationId),
+        ),
       ),
     onSuccess: async ({ link }) => {
       await queryClient.invalidateQueries({ queryKey });
@@ -236,7 +239,7 @@ function InviteLinksCard({ organizationId, isOwner }: { organizationId: string; 
   });
 
   const revoke = useMutation({
-    mutationFn: (id: string) => unwrap(api["invite-links"][":id"].$delete({ param: { id } })),
+    mutationFn: (id: string) => unwrap(api["invite-links"][":id"].$delete({ param: { id } }, inOrg(organizationId))),
     onSuccess: async () => {
       toast.success("Meghívólink eltávolítva");
       await queryClient.invalidateQueries({ queryKey });

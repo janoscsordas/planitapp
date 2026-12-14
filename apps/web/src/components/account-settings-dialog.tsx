@@ -409,7 +409,7 @@ function DeleteAccountCard({ session }: { session: Session }) {
     <SectionCard
       danger
       title="Fiók törlése"
-      description="Véglegesen törli a fiókodat. Előbb töröld vagy add át a tulajdonodban lévő szervezeteket."
+      description="Véglegesen törli a fiókodat. Előbb töröld vagy add át a tulajdonodban lévő projekteket."
     >
       <SectionBody>
         {status && <StatusAlert tone={status.tone}>{status.text}</StatusAlert>}

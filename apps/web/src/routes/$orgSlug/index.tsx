@@ -9,7 +9,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { UserAvatar } from "@/components/user-avatar";
 
-export const Route = createFileRoute("/_app/dashboard")({
+export const Route = createFileRoute("/$orgSlug/")({
   component: DashboardPage,
 });
 
@@ -23,6 +23,7 @@ function greeting(hour: number) {
 
 function DashboardPage() {
   const { org, session, canManage } = useActiveOrg();
+  const params = Route.useParams();
   const now = new Date();
   return (
     <div className="grid gap-8">
@@ -36,7 +37,7 @@ function DashboardPage() {
         </div>
         {canManage && (
           <Button asChild>
-            <Link to="/members">
+            <Link to="/$orgSlug/members" params={params}>
               <UserPlusIcon /> Tagok meghívása
             </Link>
           </Button>
@@ -48,6 +49,7 @@ function DashboardPage() {
           <Link
             key={item.to}
             to={item.to}
+            params={params}
             className="group rounded-xl border bg-card p-5 transition-all outline-none hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <div className="flex items-start justify-between">
@@ -91,7 +93,7 @@ function DashboardPage() {
             </ItemGroup>
             {org.members.length > TEAM_PREVIEW && (
               <Button asChild variant="ghost" size="sm" className="w-full">
-                <Link to="/members">Összes tag megtekintése ({org.members.length})</Link>
+                <Link to="/$orgSlug/members" params={params}>Összes tag megtekintése ({org.members.length})</Link>
               </Button>
             )}
           </CardContent>
@@ -106,7 +108,7 @@ function DashboardPage() {
           <CardContent className="px-3">
             {manageNav.map((item) => (
               <Item key={item.to} asChild size="sm" className="flex-nowrap px-3 py-2">
-                <Link to={item.to}>
+                <Link to={item.to} params={params}>
                   <ItemMedia className="size-8 rounded-lg [&_svg]:size-4 bg-brand/10 text-brand">
                     <item.icon />
                   </ItemMedia>

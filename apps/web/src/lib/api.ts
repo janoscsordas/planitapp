@@ -4,6 +4,9 @@ import type { AppType } from "@planit/api/app-type";
 /** Typed client for our own API routes (`/api/*`). Auth endpoints go through `authClient` instead. */
 export const api = hc<AppType>(window.location.origin).api;
 
+/** Names the organization a request is about. Pass it to every organization-scoped route. */
+export const inOrg = (organizationId: string) => ({ headers: { "X-Organization-Id": organizationId } });
+
 export class ApiError extends Error {
   constructor(
     message: string,

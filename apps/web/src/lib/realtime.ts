@@ -33,7 +33,9 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         case "tasks.changed":
           return void refetch("tasks");
         case "organization.changed":
-          return void refetch("organization");
+          void refetch("organization");
+          // It may have been renamed or got a new slug, which the route guard and the switcher take from this list.
+          return void queryClient.invalidateQueries({ queryKey: ["organizations"] });
         case "invite-links.changed":
           return void refetch("invite-links");
       }
@@ -54,6 +56,7 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         if (connectedBefore) {
           void refetch("organization");
           void refetch("invite-links");
+          void queryClient.invalidateQueries({ queryKey: ["organizations"] });
         }
         connectedBefore = true;
       };

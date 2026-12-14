@@ -1,4 +1,4 @@
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useMatchRoute, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import {
   Sidebar,
@@ -34,7 +34,8 @@ export function AppSidebar({ header, footer }: { header: ReactNode; footer: Reac
 }
 
 function NavGroup({ label, items }: { label?: string; items: readonly NavItem[] }) {
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const params = useParams({ from: "/$orgSlug" });
+  const matchRoute = useMatchRoute();
   const { setOpenMobile } = useSidebar();
   return (
     <SidebarGroup>
@@ -42,11 +43,12 @@ function NavGroup({ label, items }: { label?: string; items: readonly NavItem[] 
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map(({ to, label, icon: Icon }) => {
-            const active = pathname === to || pathname.startsWith(`${to}/`);
+            // Every page is below the home page, so that one only matches exactly.
+            const active = !!matchRoute({ to, params, fuzzy: to !== homeNav.to });
             return (
               <SidebarMenuItem key={to}>
                 <SidebarMenuButton asChild isActive={active} tooltip={label}>
-                  <Link to={to} onClick={() => setOpenMobile(false)}>
+                  <Link to={to} params={params} onClick={() => setOpenMobile(false)}>
                     <Icon className={active ? "text-brand" : undefined} />
                     <span>{label}</span>
                   </Link>

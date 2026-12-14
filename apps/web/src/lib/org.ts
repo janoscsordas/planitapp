@@ -3,9 +3,9 @@ import { getRouteApi } from "@tanstack/react-router";
 import type { OrgRole } from "@planit/shared";
 import { activeOrganizationQuery, sessionQuery } from "./session";
 
-const appRoute = getRouteApi("/_app");
+const appRoute = getRouteApi("/$orgSlug");
 
-/** Active organization + the current user's role in it. Only usable under the /_app layout. */
+/** The organization in the URL + the current user's role in it. Only usable under the /$orgSlug layout. */
 export function useActiveOrg() {
   const { session: initialSession, organizationId } = appRoute.useRouteContext();
   const session = useQuery(sessionQuery).data ?? initialSession;

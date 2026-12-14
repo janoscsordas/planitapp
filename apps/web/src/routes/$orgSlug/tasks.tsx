@@ -10,11 +10,13 @@ import { inColumn, tasksQuery, useTaskMutations } from "@/lib/tasks";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Mascot } from "@/components/mascot";
 import { TaskBoard } from "@/components/tasks/task-board";
 import { TaskList } from "@/components/tasks/task-list";
 import { TaskDialog } from "@/components/tasks/task-dialog";
 
-export const Route = createFileRoute("/_app/tasks")({
+export const Route = createFileRoute("/$orgSlug/tasks")({
   /** `task` is the open one, so a task can be linked to. */
   validateSearch: z.object({ task: z.string().optional() }),
   loader: ({ context: { queryClient, organizationId } }) => queryClient.query({ ...tasksQuery(organizationId), staleTime: "static" }),
@@ -105,69 +107,75 @@ function TasksPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <InputGroup className="max-sm:col-span-2 sm:w-64">
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput type="search" aria-label="Keresés a feladatok között" placeholder="Keresés…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </InputGroup>
-        <Select value={assignee} onValueChange={setAssignee}>
-          <SelectTrigger className="w-full min-w-0 sm:w-auto" aria-label="Szűrés felelős szerint">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Minden felelős</SelectItem>
-            {myMemberId && <SelectItem value={myMemberId}>Saját feladataim</SelectItem>}
-            <SelectItem value="none">Nincs felelős</SelectItem>
-            {members
-              .filter((m) => m.id !== myMemberId)
-              .map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.user.name}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
-        <Select value={priority} onValueChange={setPriority}>
-          <SelectTrigger className="w-full min-w-0 sm:w-auto" aria-label="Szűrés prioritás szerint">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Minden prioritás</SelectItem>
-            {TASK_PRIORITIES.map((p) => (
-              <SelectItem key={p} value={p}>
-                {TASK_PRIORITY_LABELS[p]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {isFiltering && (
-          <Button
-            variant="ghost"
-            className="max-sm:col-span-2"
-            onClick={() => {
-              setSearch("");
-              setAssignee("all");
-              setPriority("all");
-            }}
-          >
-            Szűrők törlése
-          </Button>
-        )}
-      </div>
-
-      {view === "board" ? (
-        <TaskBoard
-          tasks={filtered}
-          members={members}
-          onOpen={open}
-          onAdd={setCreating}
-          onMove={(id, to) => move.mutate({ id, to })}
-          onStatusChange={changeStatus}
-        />
+      {tasks.length === 0 ? (
+        <NoTasks onAdd={() => setCreating("todo")} />
       ) : (
-        <TaskList tasks={filtered} members={members} onOpen={open} onStatusChange={changeStatus} />
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <InputGroup className="max-sm:col-span-2 sm:w-64">
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput type="search" aria-label="Keresés a feladatok között" placeholder="Keresés…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </InputGroup>
+            <Select value={assignee} onValueChange={setAssignee}>
+              <SelectTrigger className="w-full min-w-0 sm:w-auto" aria-label="Szűrés felelős szerint">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Minden felelős</SelectItem>
+                {myMemberId && <SelectItem value={myMemberId}>Saját feladataim</SelectItem>}
+                <SelectItem value="none">Nincs felelős</SelectItem>
+                {members
+                  .filter((m) => m.id !== myMemberId)
+                  .map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.user.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <Select value={priority} onValueChange={setPriority}>
+              <SelectTrigger className="w-full min-w-0 sm:w-auto" aria-label="Szűrés prioritás szerint">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Minden prioritás</SelectItem>
+                {TASK_PRIORITIES.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {TASK_PRIORITY_LABELS[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {isFiltering && (
+              <Button
+                variant="ghost"
+                className="max-sm:col-span-2"
+                onClick={() => {
+                  setSearch("");
+                  setAssignee("all");
+                  setPriority("all");
+                }}
+              >
+                Szűrők törlése
+              </Button>
+            )}
+          </div>
+
+          {view === "board" ? (
+            <TaskBoard
+              tasks={filtered}
+              members={members}
+              onOpen={open}
+              onAdd={setCreating}
+              onMove={(id, to) => move.mutate({ id, to })}
+              onStatusChange={changeStatus}
+            />
+          ) : (
+            <TaskList tasks={filtered} members={members} onOpen={open} onStatusChange={changeStatus} />
+          )}
+        </>
       )}
 
       {creating && (
@@ -197,5 +205,25 @@ function TasksPage() {
         />
       )}
     </div>
+  );
+}
+
+/** Instead of the board or list while the project has no tasks at all. */
+function NoTasks({ onAdd }: { onAdd: () => void }) {
+  return (
+    <Empty className="border py-16">
+      <EmptyHeader>
+        <Mascot mood="happy" className="mb-2 w-32" />
+        <EmptyTitle>
+          <h2>Még üres a tábla</h2>
+        </EmptyTitle>
+        <EmptyDescription>Cetli már keresi az első feladatot. Vedd fel, és jelöld ki, ki a felelőse.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button onClick={onAdd}>
+          <PlusIcon /> Első feladat felvétele
+        </Button>
+      </EmptyContent>
+    </Empty>
   );
 }

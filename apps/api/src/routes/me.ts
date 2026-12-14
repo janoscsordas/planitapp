@@ -17,7 +17,7 @@ export const meRoutes = createRouter()
   .get("/organizations", async (c) => {
     const everyone = alias(member, "everyone");
     const organizations = await db
-      .select({ id: organization.id, name: organization.name, role: member.role, memberCount: count(everyone.id) })
+      .select({ id: organization.id, name: organization.name, slug: organization.slug, role: member.role, memberCount: count(everyone.id) })
       .from(member)
       .innerJoin(organization, eq(organization.id, member.organizationId))
       .innerJoin(everyone, eq(everyone.organizationId, organization.id))

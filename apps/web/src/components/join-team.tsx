@@ -17,7 +17,7 @@ export function InvitationList({ invitations }: { invitations: { id: string; rol
             <Link to="/accept-invitation/$invitationId" params={{ invitationId: inv.id }}>
               <ItemContent>
                 <ItemTitle>
-                  {typeof inv.organizationName === "string" ? inv.organizationName : "Egy szervezet"}
+                  {typeof inv.organizationName === "string" ? inv.organizationName : "Egy projekt"}
                 </ItemTitle>
                 <ItemDescription>{roleLabel(inv.role)}</ItemDescription>
               </ItemContent>

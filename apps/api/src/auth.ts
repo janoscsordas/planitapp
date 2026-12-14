@@ -14,6 +14,7 @@ import {
   PASSWORD_MIN_LENGTH,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
+  orgSlugSchema,
   usernameSchema,
 } from "@planit/shared";
 
@@ -62,9 +63,15 @@ async function assertOwnsNoOrganizations(userId: string) {
     throw new APIError("BAD_REQUEST", {
       // The web app shows this error's message as is.
       code: "OWNS_ORGANIZATIONS",
-      message: `Előbb töröld vagy add át a szervezeteidet: ${owned.map((o) => o.name).join(", ")}`,
+      message: `Előbb töröld vagy add át a projektjeidet: ${owned.map((o) => o.name).join(", ")}`,
     });
   }
+}
+
+/** The slug is part of the organization's URLs, and Better Auth itself accepts any text. */
+function assertValidSlug(slug: unknown) {
+  if (orgSlugSchema.safeParse(slug).success) return;
+  throw new APIError("BAD_REQUEST", { code: "INVALID_ORGANIZATION_SLUG", message: "Invalid organization slug" });
 }
 
 /**
@@ -182,6 +189,12 @@ export const auth = betterAuth({
       invitationExpiresIn: 60 * 60 * 48,
       cancelPendingInvitationsOnReInvite: true,
       requireEmailVerificationOnInvitation: true,
+      organizationHooks: {
+        beforeCreateOrganization: async ({ organization }) => assertValidSlug(organization.slug),
+        beforeUpdateOrganization: async ({ organization }) => {
+          if (organization.slug !== undefined) assertValidSlug(organization.slug);
+        },
+      },
       sendInvitationEmail: async ({ id, email, role, organization, inviter }) => {
         sendEmailInBackground(
           emails.organizationInvitation({

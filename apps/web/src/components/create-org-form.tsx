@@ -31,16 +31,15 @@ export function CreateOrgForm() {
 
     setLoading(true);
     setFormError(null);
-    // Creating an organization also makes it the session's active organization.
     const { error } = await authClient.organization.create(data);
     setLoading(false);
     if (error) {
-      setFormError(errorMessage(error, "Nem sikerült létrehozni a szervezetet"));
+      setFormError(errorMessage(error, "Nem sikerült létrehozni a projektet"));
       return;
     }
     await refreshAuth(queryClient);
-    await navigate({ to: "/dashboard" });
-    toast.success(`Szervezet létrehozva: ${data.name}`);
+    await navigate({ to: "/$orgSlug", params: { orgSlug: data.slug } });
+    toast.success(`Projekt létrehozva: ${data.name}`);
   }
 
   return (
@@ -55,7 +54,7 @@ export function CreateOrgForm() {
             if (!slugTouched) setSlug(slugify(e.target.value));
           }}
           error={errors.name}
-          placeholder="Minta Kft."
+          placeholder="Minta projekt"
           autoFocus
         />
         <TextField
@@ -66,10 +65,10 @@ export function CreateOrgForm() {
             setSlug(e.target.value);
           }}
           error={errors.slug}
-          placeholder="minta"
+          placeholder="minta-projekt"
         />
         <LoadingButton type="submit" loading={loading}>
-          Szervezet létrehozása
+          Projekt létrehozása
         </LoadingButton>
       </FieldGroup>
     </form>

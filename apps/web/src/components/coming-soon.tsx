@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { workspaceNav } from "@/lib/nav";
@@ -6,6 +6,7 @@ import { workspaceNav } from "@/lib/nav";
 /** Placeholder for a workspace area that isn't built yet. */
 export function ComingSoon({ to }: { to: (typeof workspaceNav)[number]["to"] }) {
   const { label, description, icon: Icon } = workspaceNav.find((item) => item.to === to)!;
+  const params = useParams({ from: "/$orgSlug" });
   return (
     <div className="grid gap-6">
       <div>
@@ -22,7 +23,7 @@ export function ComingSoon({ to }: { to: (typeof workspaceNav)[number]["to"] }) 
         </EmptyHeader>
         <EmptyContent>
           <Button asChild variant="outline" size="sm">
-            <Link to="/dashboard">Vissza az áttekintéshez</Link>
+            <Link to="/$orgSlug" params={params}>Vissza az áttekintéshez</Link>
           </Button>
         </EmptyContent>
       </Empty>
