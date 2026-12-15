@@ -22,3 +22,6 @@ export function formatDay(day: string): string {
   const sameYear = day.slice(0, 4) === today().slice(0, 4);
   return fromDay(day).toLocaleDateString("hu-HU", { year: sameYear ? undefined : "numeric", month: "short", day: "numeric" });
 }
+
+/** "14:05", from a full timestamp. */
+export const formatTime = (timestamp: string) => new Date(timestamp).toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });

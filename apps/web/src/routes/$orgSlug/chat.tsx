@@ -14,11 +14,8 @@ export const Route = createFileRoute("/$orgSlug/chat")({
 
 function ChatPage() {
   return (
-    <div data-fill className="flex h-full flex-col gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Chat</h1>
-      <div className="min-h-0 flex-1">
-        <ChatRoom />
-      </div>
+    <div data-fill className="h-full">
+      <ChatRoom />
     </div>
   );
 }

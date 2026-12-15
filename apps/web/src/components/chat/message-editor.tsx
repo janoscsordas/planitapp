@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { StatusDot } from "@/components/tasks/status-menu";
 import { UserAvatar } from "@/components/user-avatar";
+import { EmojiButton } from "./emoji-button";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -74,6 +75,12 @@ export function MessageEditor({ message, onSubmit, onCancel }: MessageEditorProp
     sync();
   }
 
+  function insertEmoji(emoji: string) {
+    const el = textarea.current!;
+    el.setRangeText(emoji, el.selectionStart, el.selectionEnd, "end");
+    sync();
+  }
+
   function submit() {
     const content = toMessageBody(text, picked);
     if (!content.body) return;
@@ -117,50 +124,58 @@ export function MessageEditor({ message, onSubmit, onCancel }: MessageEditorProp
 
   return (
     <Popover open={suggesting} onOpenChange={(open) => !open && query && setClosedAt(query.start)}>
-      <PopoverAnchor asChild>
-        <InputGroup className="bg-card">
-          <InputGroupTextarea
-            ref={textarea}
-            value={text}
-            rows={1}
-            placeholder={message ? undefined : "Üzenet… @ emberek, # feladatok említése"}
-            aria-label={message ? "Üzenet szerkesztése" : "Új üzenet"}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={suggesting}
-            aria-controls={suggesting ? listId : undefined}
-            aria-activedescendant={suggesting ? `${listId}-${selected}` : undefined}
-            className="max-h-48 min-h-11 w-full overflow-y-auto"
-            onChange={() => sync()}
-            onSelect={() => sync()}
-            onKeyDown={onKeyDown}
-          />
-          <InputGroupAddon align="block-end" className="pt-0 pb-2">
-            <InputGroupButton size="icon-sm" aria-label="Tag megemlítése" onClick={() => startMention("user")}>
+      <div className="flex items-end gap-1">
+        {!message && (
+          <div className="flex h-10 shrink-0 items-center">
+            <InputGroupButton size="icon-sm" className="rounded-full text-brand" aria-label="Tag megemlítése" onClick={() => startMention("user")}>
               <AtSignIcon />
             </InputGroupButton>
-            <InputGroupButton size="icon-sm" aria-label="Feladat megemlítése" onClick={() => startMention("task")}>
+            <InputGroupButton size="icon-sm" className="rounded-full text-brand" aria-label="Feladat megemlítése" onClick={() => startMention("task")}>
               <HashIcon />
             </InputGroupButton>
-            <div className="ml-auto flex gap-2">
-              {onCancel && (
-                <InputGroupButton size="sm" onClick={onCancel}>
-                  Mégse
-                </InputGroupButton>
-              )}
-              {message ? (
-                <InputGroupButton size="sm" variant="default" disabled={!text.trim()} onClick={submit}>
-                  Mentés
-                </InputGroupButton>
-              ) : (
-                <InputGroupButton size="icon-sm" variant="default" aria-label="Küldés" disabled={!text.trim()} onClick={submit}>
-                  <SendHorizontalIcon />
-                </InputGroupButton>
-              )}
-            </div>
-          </InputGroupAddon>
-        </InputGroup>
-      </PopoverAnchor>
+          </div>
+        )}
+        <PopoverAnchor asChild>
+          <InputGroup className="flex-1 items-end rounded-[1.25rem] border-transparent bg-muted shadow-none dark:bg-muted">
+            <InputGroupTextarea
+              ref={textarea}
+              value={text}
+              rows={1}
+              placeholder={message ? undefined : "Írj üzenetet…"}
+              aria-label={message ? "Üzenet szerkesztése" : "Új üzenet"}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={suggesting}
+              aria-controls={suggesting ? listId : undefined}
+              aria-activedescendant={suggesting ? `${listId}-${selected}` : undefined}
+              className="max-h-48 min-h-10 overflow-y-auto py-2.5 pl-4 leading-5"
+              onChange={() => sync()}
+              onSelect={() => sync()}
+              onKeyDown={onKeyDown}
+            />
+            <InputGroupAddon align="inline-end" className="h-10 py-0">
+              <EmojiButton onPick={insertEmoji} onClose={() => textarea.current?.focus()} />
+            </InputGroupAddon>
+          </InputGroup>
+        </PopoverAnchor>
+        {!message && (
+          <div className="flex h-10 shrink-0 items-center">
+            <InputGroupButton size="icon-sm" className="rounded-full text-brand" aria-label="Küldés" disabled={!text.trim()} onClick={submit}>
+              <SendHorizontalIcon className="size-5" />
+            </InputGroupButton>
+          </div>
+        )}
+      </div>
+      {message && (
+        <div className="mt-1.5 flex justify-end gap-2">
+          <InputGroupButton size="sm" onClick={onCancel}>
+            Mégse
+          </InputGroupButton>
+          <InputGroupButton size="sm" variant="default" disabled={!text.trim()} onClick={submit}>
+            Mentés
+          </InputGroupButton>
+        </div>
+      )}
       <PopoverContent
         side="top"
         align="start"

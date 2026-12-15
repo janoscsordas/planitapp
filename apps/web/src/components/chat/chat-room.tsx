@@ -2,9 +2,10 @@ import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { ArrowDownIcon } from "lucide-react";
 import type { Message } from "@planit/shared";
-import { formatDay, toDay } from "@/lib/dates";
+import { formatDay, formatTime, toDay } from "@/lib/dates";
 import { markRead, messagesQuery, unreadQuery, useMessageMutations, useSendingMessages } from "@/lib/messages";
 import { useActiveOrg } from "@/lib/org";
+import { cn } from "@/lib/utils";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import {
@@ -19,11 +20,20 @@ import {
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import { Mascot } from "@/components/mascot";
+import { PageHeader } from "@/components/page-header";
+import { AssigneeAvatars } from "@/components/tasks/task-meta";
 import { ChatMessage } from "./chat-message";
 import { MessageEditor } from "./message-editor";
 
 /** Messages of the same person within this time share a name and a picture. */
-const GROUP_MS = 5 * 60_000;
+const GROUP_MINUTES = 5;
+/** The time is shown again after a pause this long. Otherwise it's next to the message on hover. */
+const TIME_AFTER_MINUTES = 30;
+
+/** The messages and the editor line up, and don't get too wide on big screens. */
+const column = "mx-auto w-full max-w-4xl px-4";
+
+const minutesBetween = (a: Message, b: Message) => (new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) / 60_000;
 
 /** Fills its parent, which has to have a height. */
 export function ChatRoom() {
@@ -59,53 +69,61 @@ function Room() {
   }, [canScrollUp, hasNextPage, isFetching, isFetchNextPageError]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      {messages.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <Mascot mood="happy" className="mb-2 w-32" />
-            <EmptyTitle>
-              <h2>Még csend van</h2>
-            </EmptyTitle>
-            <EmptyDescription>Köszönj be a csapatnak! A @ jellel embereket, a # jellel feladatokat említhetsz meg.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <MessageScroller className="flex-1">
-          {isFetchingNextPage && <Spinner className="absolute inset-x-0 top-2 z-10 mx-auto" />}
-          <MessageScrollerViewport aria-label="Üzenetek">
-            <MessageScrollerContent className="gap-1 pr-2 pb-2">
-              {messages.map((message, i) => {
-                const previous = messages[i - 1];
-                const next = messages[i + 1];
-                const day = toDay(new Date(message.createdAt));
-                // The oldest one loaded may not be the first of its day.
-                const newDay = previous ? toDay(new Date(previous.createdAt)) !== day : !hasNextPage;
-                return (
-                  <MessageScrollerItem key={message.id} messageId={message.id} className="[contain-intrinsic-size:auto_3rem]">
-                    {newDay && (
-                      <Marker variant="separator" className="py-3 text-xs">
-                        <MarkerContent>{formatDay(day)}</MarkerContent>
-                      </Marker>
-                    )}
-                    <ChatMessage
-                      message={message}
-                      sending={message.seq === Infinity}
-                      first={newDay || !previous || !isSameGroup(previous, message)}
-                      last={!next || !isSameGroup(message, next)}
-                    />
-                  </MessageScrollerItem>
-                );
-              })}
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-          <MessageScrollerButton className="rounded-full border shadow-sm">
-            <ArrowDownIcon />
-            <span className="sr-only">Ugrás a legújabb üzenetre</span>
-          </MessageScrollerButton>
-        </MessageScroller>
-      )}
-      <div className="shrink-0">
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader title="Chat" detail={`${org.members.length} tag`}>
+        <AssigneeAvatars label="Tagok" members={org.members} />
+      </PageHeader>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {messages.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <Mascot mood="happy" className="mb-2 w-32" />
+              <EmptyTitle>
+                <h2>Még csend van</h2>
+              </EmptyTitle>
+              <EmptyDescription>Köszönj be a csapatnak! A @ jellel embereket, a # jellel feladatokat említhetsz meg.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <MessageScroller className="flex-1">
+            {isFetchingNextPage && <Spinner className="absolute inset-x-0 top-2 z-10 mx-auto" />}
+            <MessageScrollerViewport aria-label="Üzenetek" className="outline-none">
+              <MessageScrollerContent className={cn(column, "gap-0.5 pb-4")}>
+                {messages.map((message, i) => {
+                  const previous = messages[i - 1];
+                  const next = messages[i + 1];
+                  const day = toDay(new Date(message.createdAt));
+                  // The oldest one loaded may not be the first of its day.
+                  const newDay = previous ? toDay(new Date(previous.createdAt)) !== day : !hasNextPage;
+                  const showTime = newDay || (!!previous && minutesBetween(previous, message) > TIME_AFTER_MINUTES);
+                  return (
+                    <MessageScrollerItem key={message.id} messageId={message.id} className="[contain-intrinsic-size:auto_3rem]">
+                      {showTime && (
+                        <Marker className="justify-center pt-6 pb-2 text-xs">
+                          <MarkerContent className="font-medium first-letter:uppercase">
+                            {formatDay(day)} {formatTime(message.createdAt)}
+                          </MarkerContent>
+                        </Marker>
+                      )}
+                      <ChatMessage
+                        message={message}
+                        sending={message.seq === Infinity}
+                        first={showTime || !previous || !isSameGroup(previous, message)}
+                        last={!next || !isSameGroup(message, next)}
+                      />
+                    </MessageScrollerItem>
+                  );
+                })}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton className="rounded-full border shadow-sm">
+              <ArrowDownIcon />
+              <span className="sr-only">Ugrás a legújabb üzenetre</span>
+            </MessageScrollerButton>
+          </MessageScroller>
+        )}
+      </div>
+      <div className={cn(column, "shrink-0 pt-1 pb-4")}>
         <MessageEditor
           onSubmit={(content) => {
             requestAnimationFrame(() => scrollToEnd());
@@ -119,7 +137,7 @@ function Room() {
 
 function isSameGroup(a: Message, b: Message) {
   const [from, to] = [new Date(a.createdAt), new Date(b.createdAt)];
-  return !!a.author && a.author.id === b.author?.id && to.getTime() - from.getTime() < GROUP_MS && toDay(from) === toDay(to);
+  return !!a.author && a.author.id === b.author?.id && minutesBetween(a, b) < GROUP_MINUTES && toDay(from) === toDay(to);
 }
 
 /** While the page is in view. `unread` also goes up when a request from before the last message was read comes back. */

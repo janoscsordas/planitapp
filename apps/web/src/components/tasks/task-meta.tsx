@@ -48,12 +48,14 @@ export function DueDateLabel({ task }: { task: Pick<Task, "dueDate" | "status"> 
 
 const MAX_AVATARS = 3;
 
-export function AssigneeAvatars({ members }: { members: TaskMember[] }) {
+export function AssigneeAvatars({ members, label = "Felelősök" }: { members: TaskMember[]; label?: string }) {
   if (members.length === 0) return null;
   const names = members.map((m) => m.user.name).join(", ");
   return (
     <span className="flex items-center -space-x-1.5" title={names}>
-      <span className="sr-only">Felelősök: {names}</span>
+      <span className="sr-only">
+        {label}: {names}
+      </span>
       {members.slice(0, MAX_AVATARS).map((m) => (
         <UserAvatar key={m.id} name={m.user.name} image={m.user.image} className="size-6 text-[10px] ring-2 ring-card" />
       ))}

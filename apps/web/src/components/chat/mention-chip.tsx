@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { StatusDot } from "@/components/tasks/status-menu";
 
-const chip = "rounded-sm bg-background/80 px-1 py-0.5 font-medium text-foreground box-decoration-clone";
+const chip = "rounded-md bg-background/80 px-1.5 py-0.5 font-medium text-foreground box-decoration-clone";
 
 export function MentionChip({ mention }: { mention: Mention }) {
   return mention.type === "user" ? <UserMention mention={mention} /> : <TaskMention mention={mention} />;
@@ -18,7 +18,7 @@ function UserMention({ mention }: { mention: Mention }) {
   const { org, session } = useActiveOrg();
   const name = org.members.find((m) => m.userId === mention.id)?.user.name ?? mention.label;
   return (
-    <span className={cn(chip, mention.id === session.user.id && "bg-brand text-background")}>
+    <span className={cn("font-semibold", mention.id === session.user.id && [chip, "bg-brand text-background"])}>
       {MENTION_SIGNS.user}
       {name}
     </span>
@@ -44,6 +44,7 @@ function TaskMention({ mention }: { mention: Mention }) {
           to="/$orgSlug/tasks"
           params={{ orgSlug: org.slug }}
           search={{ task: task.id }}
+         
           className={cn(chip, "outline-none hover:bg-background hover:underline focus-visible:ring-2 focus-visible:ring-ring")}
         >
           <span className="mr-1 inline-flex align-middle">

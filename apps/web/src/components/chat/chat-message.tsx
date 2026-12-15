@@ -1,7 +1,9 @@
 import { memo, useState } from "react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { splitMentions, type Message as ChatMessageData } from "@planit/shared";
+import { isOnlyEmojis } from "@/lib/emoji";
 import { useMessageMutations } from "@/lib/messages";
+import { formatTime } from "@/lib/dates";
 import { useActiveOrg } from "@/lib/org";
 import { cn } from "@/lib/utils";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -21,6 +23,13 @@ interface ChatMessageProps {
   last: boolean;
 }
 
+/** Everyone gets a color of their own, as light or dark as the theme's green. */
+function authorColor(id = "") {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return `oklch(from var(--brand) l 0.1 ${hash % 360})`;
+}
+
 export const ChatMessage = memo(function ChatMessage({ message, sending, first, last }: ChatMessageProps) {
   const { org, session, canManage } = useActiveOrg();
   const { edit, remove } = useMessageMutations(org.id);
@@ -30,23 +39,31 @@ export const ChatMessage = memo(function ChatMessage({ message, sending, first, 
   // Members have up-to-date names and pictures.
   const author = org.members.find((m) => m.userId === message.author?.id)?.user ?? message.author;
   const name = author?.name ?? "Törölt felhasználó";
-  const mentionsMe = message.mentions.some((m) => m.type === "user" && m.id === session.user.id);
   const sentAt = new Date(message.createdAt);
+  const [isNew] = useState(() => Date.now() - sentAt.getTime() < 5000); // rather than loaded from the past
+  const big = isOnlyEmojis(message.body);
 
   return (
-    <Message align={own ? "end" : "start"} className={cn(sending && "opacity-60")}>
-      <MessageAvatar className={cn(!last && "bg-transparent")}>{last && <UserAvatar name={name} image={author?.image} size="sm" />}</MessageAvatar>
-      <MessageContent className="gap-1">
-        {first && (
-          <MessageHeader className="gap-2 pt-3">
-            <span className="truncate">{own ? "Te" : name}</span>
-            <time dateTime={message.createdAt} className="shrink-0 font-normal">
-              {sentAt.toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" })}
-            </time>
-          </MessageHeader>
-        )}
+    <Message
+      align={own ? "end" : "start"}
+      className={cn(
+        "transition-opacity",
+        sending && "opacity-60",
+        isNew && "motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2",
+      )}
+      style={{ ["--author" as string]: authorColor(message.author?.id) }}
+    >
+      {!own && (
+        <MessageAvatar className={cn(!last && "bg-transparent")}>
+          {last && (
+            <UserAvatar name={name} image={author?.image} size="sm" className="*:data-[slot=avatar-fallback]:bg-(--author) *:data-[slot=avatar-fallback]:text-background" />
+          )}
+        </MessageAvatar>
+      )}
+      <MessageContent className={cn("gap-0", own && first && "pt-2")}>
+        {first && !own && <MessageHeader className="px-3! pt-2 pb-0.5 font-normal">{name}</MessageHeader>}
         {editing ? (
-          <div data-slot="message-edit" className="w-full max-w-[80%]">
+          <div data-slot="message-edit" className="w-full max-w-[80%] p-1">
             <MessageEditor
               message={message}
               onCancel={() => setEditing(false)}
@@ -58,30 +75,47 @@ export const ChatMessage = memo(function ChatMessage({ message, sending, first, 
           </div>
         ) : (
           <div data-slot="message-row" className={cn("group/row flex w-full items-center gap-1", own && "flex-row-reverse")}>
-            <Bubble variant={own ? "tinted" : "muted"} align={own ? "end" : "start"}>
-              <BubbleContent title={sentAt.toLocaleString("hu-HU")} className={cn("whitespace-pre-wrap", mentionsMe && "border-brand/60")}>
+            <Bubble className="max-w-[min(80%,34rem)]" variant={big ? "ghost" : own ? "default" : "muted"} align={own ? "end" : "start"}>
+              <BubbleContent
+                title={sentAt.toLocaleString("hu-HU")}
+                className={cn(
+                  "whitespace-pre-wrap",
+                  big
+                    ? "py-1 text-4xl leading-tight"
+                    : [
+                        "rounded-[1.125rem] leading-snug",
+                        // Messages in a row are joined on the side they're aligned to.
+                        own ? [!first && "rounded-tr-sm", !last && "rounded-br-sm"] : [!first && "rounded-tl-sm", !last && "rounded-bl-sm"],
+                      ],
+                )}
+              >
                 <MessageText message={message} />
-                {message.editedAt && <span className="ml-2 text-xs text-muted-foreground">(szerkesztve)</span>}
+                {message.editedAt && <span className="ml-2 text-xs opacity-65">(szerkesztve)</span>}
               </BubbleContent>
             </Bubble>
-            {!sending && (own || canManage) && (
-              <div className="flex shrink-0 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
+            {!sending && (
+              <div className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
+                <time dateTime={message.createdAt} className="px-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
+                  {formatTime(message.createdAt)}
+                </time>
                 {own && (
                   <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Üzenet szerkesztése" onClick={() => setEditing(true)}>
                     <PencilIcon />
                   </Button>
                 )}
-                <ConfirmDialog
-                  title="Törlöd ezt az üzenetet?"
-                  description="Mindenkinél eltűnik, és nem állítható vissza."
-                  confirmLabel="Törlés"
-                  onConfirm={() => remove.mutate(message.id)}
-                  trigger={
-                    <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Üzenet törlése">
-                      <Trash2Icon />
-                    </Button>
-                  }
-                />
+                {(own || canManage) && (
+                  <ConfirmDialog
+                    title="Törlöd ezt az üzenetet?"
+                    description="Mindenkinél eltűnik, és nem állítható vissza."
+                    confirmLabel="Törlés"
+                    onConfirm={() => remove.mutate(message.id)}
+                    trigger={
+                      <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Üzenet törlése">
+                        <Trash2Icon />
+                      </Button>
+                    }
+                  />
+                )}
               </div>
             )}
           </div>
