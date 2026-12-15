@@ -6,9 +6,9 @@ import { ArrowLeftIcon, ChevronRightIcon, MailIcon, PlusIcon, UsersIcon, type Lu
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { AuthPage, textLink } from "@/components/auth-page";
-import { CreateOrgForm } from "@/components/create-org-form";
-import { InvitationList, InviteLinkForm } from "@/components/join-team";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
+import { CreateOrgForm } from "@/components/projects/create-org-form";
+import { InvitationList, InviteLinkForm } from "@/components/projects/join-team";
 
 export const Route = createFileRoute("/_auth/onboarding")({
   beforeLoad: async ({ context, location }) => ({ session: await requireSession(context.queryClient, location.href) }),

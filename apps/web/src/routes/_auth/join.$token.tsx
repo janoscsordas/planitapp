@@ -5,7 +5,7 @@ import { roleLabel } from "@planit/shared";
 import { api, unwrap } from "@/lib/api";
 import { refreshAuth, requireSession } from "@/lib/session";
 import { errorMessage } from "@/lib/utils";
-import { AuthPage, textLink } from "@/components/auth-page";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
 import { LoadingButton } from "@/components/loading-button";
 import { StatusAlert } from "@/components/status-alert";
 

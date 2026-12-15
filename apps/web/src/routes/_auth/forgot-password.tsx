@@ -5,7 +5,7 @@ import { emailSchema } from "@planit/shared";
 import { authClient } from "@/lib/auth-client";
 import { errorMessage } from "@/lib/utils";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
-import { AuthPage, textLink } from "@/components/auth-page";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
 import { FieldGroup } from "@/components/ui/field";
 import { TextField } from "@/components/form-fields";
 import { LoadingButton } from "@/components/loading-button";

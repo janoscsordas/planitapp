@@ -2,7 +2,7 @@ import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
 import { refreshAuth, safeRedirect, sessionQuery } from "@/lib/session";
-import { AuthPage, textLink } from "@/components/auth-page";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
 
 const messages: Record<string, string> = {
   TOKEN_EXPIRED: "Ez a link lejárt. Jelentkezz be, és küldünk egy újat.",

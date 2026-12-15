@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
-import { AccountSettingsDialog, isSettingsSection, type SettingsSection } from "@/components/account-settings-dialog";
+import { AccountSettingsDialog, isSettingsSection, type SettingsSection } from "@/components/account/account-settings-dialog";
 import { NotFound } from "@/components/not-found";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({

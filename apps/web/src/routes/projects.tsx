@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { CreateOrgForm } from "@/components/create-org-form";
-import { InvitationList, InviteLinkForm } from "@/components/join-team";
+import { CreateOrgForm } from "@/components/projects/create-org-form";
+import { InvitationList, InviteLinkForm } from "@/components/projects/join-team";
 import { Logo } from "@/components/logo";
 import { StatusAlert } from "@/components/status-alert";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { HeaderUserMenu } from "@/components/user-menu";
+import { HeaderUserMenu } from "@/components/account/user-menu";
 
 /** Every organization the user owns or belongs to. */
 export const Route = createFileRoute("/projects")({

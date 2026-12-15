@@ -9,7 +9,7 @@ import { errorMessage } from "@/lib/utils";
 import { validate, type FieldErrors } from "@/lib/form";
 import { refreshAuth, requireSession, safeRedirect, sessionQuery } from "@/lib/session";
 import { useUsernameCheck } from "@/lib/use-username-check";
-import { AuthPage } from "@/components/auth-page";
+import { AuthPage } from "@/components/auth/auth-page";
 import { FieldGroup } from "@/components/ui/field";
 import { TextField } from "@/components/form-fields";
 import { LoadingButton } from "@/components/loading-button";

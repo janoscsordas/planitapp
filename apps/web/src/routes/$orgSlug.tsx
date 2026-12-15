@@ -20,7 +20,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/user-avatar";
-import { UserMenu } from "@/components/user-menu";
+import { UserMenu } from "@/components/account/user-menu";
 
 /**
  * Where the pages were before organizations got their own URLs, and before /orgs became /projects.
