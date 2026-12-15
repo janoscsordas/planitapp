@@ -18,9 +18,10 @@ import {
 import { SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/app-sidebar";
+import { PageHeaderSlot } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/user-avatar";
-import { UserMenu } from "@/components/user-menu";
+import { UserMenu } from "@/components/account/user-menu";
 
 /**
  * Where the pages were before organizations got their own URLs, and before /orgs became /projects.
@@ -72,8 +73,9 @@ function AppLayout() {
         />
         {/* Fixed-height panel (viewport minus the inset margins): only #app-scroll scrolls, so its border stays in view. */}
         <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border">
-          <header className="flex h-14 shrink-0 items-center gap-2 px-4">
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger />
+            <PageHeaderSlot />
             {offline && (
               <Badge variant="outline" role="status" className="text-muted-foreground">
                 <WifiOffIcon /> Újracsatlakozás…
@@ -83,9 +85,9 @@ function AppLayout() {
               <ThemeToggle />
             </div>
           </header>
-          <div id="app-scroll" data-scroll-restoration-id="app-scroll" className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-            {/* Pages that need the full width (boards) mark themselves with data-wide. */}
-            <div className="mx-auto w-full max-w-5xl px-4 has-data-wide:max-w-none pt-4 pb-12 sm:px-8">
+          <div id="app-scroll" data-scroll-restoration-id="app-scroll" className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] has-data-fill:overflow-hidden has-data-fill:[scrollbar-gutter:auto]">
+            {/* Pages that need the full width (boards) mark themselves with data-wide, those that fill the whole area (chat) with data-fill. */}
+            <div className="mx-auto w-full max-w-5xl px-4 has-data-wide:max-w-none pt-4 pb-12 sm:px-8 has-data-fill:h-full has-data-fill:max-w-none has-data-fill:p-0">
               {/* Keyed, so forms and filters don't carry over to another organization. */}
               <Outlet key={organizationId} />
             </div>

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { REALTIME_REVOKED, type RealtimeEvent } from "@planit/shared";
+import { addMessage, dropMessage, replaceMessage, unreadQuery } from "./messages";
+import { sessionQuery } from "./session";
 import { dropTask, putTask } from "./tasks";
 
 const MAX_RETRY_MS = 30_000;
@@ -32,6 +34,18 @@ export function useRealtime(organizationId: string): { offline: boolean } {
           return dropTask(queryClient, organizationId, event.id);
         case "tasks.changed":
           return void refetch("tasks");
+        case "message.created": {
+          const isOwn = event.message.author?.id === queryClient.getQueryData(sessionQuery.queryKey)?.user.id;
+          addMessage(queryClient, organizationId, event.message);
+          // The chat page sets it back when it has shown the message.
+          if (!isOwn) queryClient.setQueryData(unreadQuery(organizationId).queryKey, (unread) => unread !== undefined ? unread + 1 : unread);
+          return;
+        }
+        case "message.edited":
+          return replaceMessage(queryClient, organizationId, event.message);
+        case "message.deleted":
+          dropMessage(queryClient, organizationId, event.id);
+          return void refetch("unread");
         case "organization.changed":
           void refetch("organization");
           // It may have been renamed or got a new slug, which the route guard and the switcher take from this list.
@@ -53,6 +67,8 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         setOffline(false);
         // Catch up on whatever happened while we weren't connected.
         void refetch("tasks");
+        void refetch("messages");
+        void refetch("unread");
         if (connectedBefore) {
           void refetch("organization");
           void refetch("invite-links");

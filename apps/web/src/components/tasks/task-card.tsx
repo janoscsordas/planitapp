@@ -1,8 +1,9 @@
-import type { ComponentProps, ReactNode } from "react";
+import { memo, type ComponentProps, type ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { Task } from "@planit/shared";
+import type { Task, TaskStatus } from "@planit/shared";
 import { cn } from "@/lib/utils";
+import { StatusMenu } from "./status-menu";
 import { AssigneeAvatars, DueDateLabel, PriorityLabel, type TaskMember } from "./task-meta";
 
 interface TaskCardProps {
@@ -22,6 +23,16 @@ export function TaskCard({ task, members, footer, className, ...props }: TaskCar
       )}
       {...props}
     >
+      <TaskDetails task={task} members={members} />
+      {footer}
+    </div>
+  );
+}
+
+/** Memoized, because dragging re-renders every card on the board. */
+const TaskDetails = memo(function TaskDetails({ task, members }: Pick<TaskCardProps, "task" | "members">) {
+  return (
+    <>
       <p className={cn("text-sm leading-snug font-medium wrap-anywhere", task.status === "done" && "text-muted-foreground line-through")}>
         {task.title}
       </p>
@@ -33,14 +44,21 @@ export function TaskCard({ task, members, footer, className, ...props }: TaskCar
           <AssigneeAvatars members={members.filter((m) => task.assigneeIds.includes(m.id))} />
         </div>
       </div>
-      {footer}
-    </div>
+    </>
   );
+});
+
+interface SortableTaskCardProps {
+  task: Task;
+  members: TaskMember[];
+  onOpen: (id: string) => void;
+  /** Adds a menu for changing the status. */
+  onStatusChange?: (id: string, status: TaskStatus) => void;
 }
 
 /** Space picks the card up for moving with the keyboard, Enter or a click opens it. */
-export function SortableTaskCard({ onOpen, ...props }: TaskCardProps & { onOpen: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.task.id });
+export const SortableTaskCard = memo(function SortableTaskCard({ task, members, onOpen, onStatusChange }: SortableTaskCardProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   return (
     <TaskCard
       ref={setNodeRef}
@@ -49,12 +67,14 @@ export function SortableTaskCard({ onOpen, ...props }: TaskCardProps & { onOpen:
       {...attributes}
       aria-roledescription="áthelyezhető feladat"
       {...listeners}
-      onClick={onOpen}
+      onClick={() => onOpen(task.id)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") onOpen();
+        if (e.key === "Enter") onOpen(task.id);
         else listeners?.onKeyDown?.(e);
       }}
-      {...props}
+      task={task}
+      members={members}
+      footer={onStatusChange && <StatusMenu task={task} onChange={(status) => onStatusChange(task.id, status)} />}
     />
   );
-}
+});

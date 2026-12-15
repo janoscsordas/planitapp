@@ -4,7 +4,7 @@ import { api, unwrap } from "@/lib/api";
 import { cn, errorMessage } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
+import { AvatarCropDialog } from "@/components/account/avatar-crop-dialog";
 import { LoadingButton } from "@/components/loading-button";
 
 const sizes = { sm: "size-8 text-xs", md: "size-10 text-sm", lg: "size-20 text-xl" } as const;

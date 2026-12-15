@@ -4,7 +4,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { safeRedirect } from "@/lib/session";
-import { AuthPage, textLink } from "@/components/auth-page";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
 import { LoadingButton } from "@/components/loading-button";
 
 export const Route = createFileRoute("/_auth/verify-email")({

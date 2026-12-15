@@ -1,7 +1,7 @@
 import { Link, Outlet, createFileRoute, useMatch } from "@tanstack/react-router";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { HeaderUserMenu } from "@/components/user-menu";
+import { HeaderUserMenu } from "@/components/account/user-menu";
 import { cn } from "@/lib/utils";
 
 /** Split layout shared by sign-in, sign-up, onboarding and email landing pages. */

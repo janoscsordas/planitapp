@@ -23,6 +23,23 @@ The browser only ever talks to one origin. In development Vite proxies `/api` to
 port 3000; in production a reverse proxy (Caddy) does the same. Auth cookies are therefore
 first-party and there is no CORS to configure.
 
+### Finding your way around
+
+Start from the URL: the file in `apps/web/src/routes` with the same name is the page, and the rest follows from its
+imports. Tasks goes through every layer, so it's a good one to read first:
+
+| What                      | Where                                    |
+| ------------------------- | ---------------------------------------- |
+| Page (`/<slug>/tasks`)    | `apps/web/src/routes/$orgSlug/tasks.tsx` |
+| Its components            | `apps/web/src/components/tasks/`         |
+| Loading and saving        | `apps/web/src/lib/tasks.ts`              |
+| Types and validation      | `packages/shared/src/tasks.ts`           |
+| API endpoints             | `apps/api/src/routes/tasks.ts`           |
+| Database table            | `apps/api/src/db/schema/tasks.ts`        |
+
+`apps/web/src/components` has a folder for each feature. Loose files are used across features, and `ui/` holds the
+shadcn components.
+
 ## Getting started
 
 ```sh
@@ -109,6 +126,15 @@ They run against a database of their own (`planit_test`), which is recreated eac
 Chain new routers onto `routes` in `apps/api/src/index.ts`, and they appear on the typed client
 in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap calls in
 `unwrap(...)` to get the typed success body or an `ApiError`.
+
+## Chat
+
+Each project has one chat room (`apps/web/src/components/chat`). Mentions are stored in the text as `<@userId>` and
+`<#taskId>`, next to a `mentions` list with the names at the time, so they can still be shown after the person or the task
+is gone (`packages/shared/src/messages.ts`). `message_read` has how far each member has read, for the unread badge.
+The emoji picker's Hungarian names come with the app (`apps/web/src/lib/emoji.ts`), not from a CDN.
+
+The title in the top bar is set by each page with `<PageHeader>` (`apps/web/src/components/page-header.tsx`).
 
 ## Realtime
 

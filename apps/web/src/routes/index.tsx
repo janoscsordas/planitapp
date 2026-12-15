@@ -31,14 +31,14 @@ const sections = [
 ];
 
 const steps = [
-  { title: "Hozz létre egy projektet", text: "Adj neki nevet, és már nyílik is az üres tábla. A projekt saját címet kap, amelyet te választasz." },
-  { title: "Hívd meg a csapatot", text: "Küldj meghívólinket a közös csoportba, vagy hívj meg valakit e-mailben. A linkkel regisztráció után rögtön csatlakozhatnak." },
-  { title: "Osszátok szét a munkát", text: "Vegyétek fel a feladatokat, jelöljétek ki a felelősöket, és húzzátok át a kártyát, ahogy halad a munka." },
+  { title: "Hozzon létre egy projektet", text: "Adjon neki nevet, és már nyílik kész is a projekt. A projekt saját URL-címet kap, amelyet ön választhat ki." },
+  { title: "Hívjon meg csapattagokat", text: "Küldjön meghívólinket a többi csapattagnak, vagy hívjon meg valakit e-mailben. A linkkel regisztráció után rögtön csatlakozhatnak." },
+  { title: "Osszák el a munkát", text: "Vegyék fel a feladatokat, jelöljék ki a felelősöket, és húzzák át a kártyákat, ahogy haladnak a feladataik." },
 ];
 
 const freePlan = [
   `${FREE_ORGANIZATION_LIMIT} saját projekt`,
-  "Csatlakozás mások projektjeihez, a kereten felül",
+  "Csatlakozás mások projektjeihez, korlátlanul",
   "Tábla- és listanézet",
   "Azonnal megjelenő változások",
   "Meghívólinkek és e-mailes meghívók",
@@ -46,12 +46,12 @@ const freePlan = [
 ];
 
 const questions = [
-  { q: "Tényleg ingyenes?", a: `Igen, ${FREE_ORGANIZATION_LIMIT} saját projektig. Bankkártyát sem kérünk a regisztrációhoz.` },
-  { q: "Mi számít saját projektnek?", a: "Az, amelynek te vagy a tulajdonosa. Ha más projektjében vagy adminisztrátor vagy tag, az nem fogyasztja a keretedet." },
-  { q: "A csapattagjaimnak is regisztrálniuk kell?", a: "Igen, mindenki a saját fiókjával dolgozik. Így látszik, melyik feladatnak ki a felelőse." },
-  { q: "Kell hozzá telepíteni valamit?", a: "Nem. A PlanitApp böngészőben fut, számítógépen és telefonon is." },
-  { q: "Mi lesz a feladatokkal, ha valaki kilép?", a: "A feladatok a projektben maradnak. Csak az illető kerül le róluk felelősként, így újra kioszthatjátok őket." },
-  { q: "Törölhetem a fiókomat?", a: "Bármikor, a fiókbeállításokban. Előbb töröld vagy add át a saját projektjeidet, hogy egyik se maradjon tulajdonos nélkül." },
+  { q: "Meddig ingyenes?", a: `${FREE_ORGANIZATION_LIMIT} saját projektet tud a felhasználó ingyenesen készíteni.` },
+  { q: "Mi számít saját projektnek?", a: "Az, amelynek ön a tulajdonosa. Ha más projektjében adminisztrátor vagy tagként szerepel, az nem számít bele az ingyenes limitbe." },
+  { q: "A csapattagjaimnak is regisztrálniuk kell?", a: "Igen, mindenkinek szükséges saját fiókot regisztrálnia." },
+  { q: "Kell hozzá telepíteni valamit?", a: "Nem. A PlanitApp teljes mértékben a böngészőjében fut. Csak egy frissebb böngészőverzió szükséges." },
+  { q: "Mi lesz a feladatokkal, ha valaki kilép?", a: "A feladatok megmaradnak a projektben. Csak a volt tag kerül le a feladatokról, mint felelős." },
+  { q: "Törölhetem a fiókomat?", a: "Bármikor, a fiókbeállításokban. Előtte viszont törölni kell, vagy átadni másnak a projektjeit." },
 ];
 
 const container = "mx-auto w-full max-w-7xl px-4 sm:px-8";
@@ -87,10 +87,10 @@ function LandingPage() {
         <div className={cn(container, "relative pt-14 pb-96 sm:pt-20 lg:pt-24 lg:pb-72")}>
           <GreenShapes className="right-[-12%] bottom-12 w-80 sm:right-0 sm:bottom-20 sm:w-96 lg:top-10 lg:right-0 lg:bottom-auto lg:w-[min(44%,36rem)]" />
           <h1 className="max-w-xl text-5xl leading-none font-semibold tracking-tight text-balance sm:text-7xl xl:max-w-2xl xl:text-8xl">
-            Lássátok, ki min dolgozik.
+            Projekt kezelés középfokon
           </h1>
           <p className="mt-6 max-w-md text-lg text-pretty text-muted-foreground">
-            A PlanitApp közös feladattábla kis és közepes csapatoknak. Amit az egyikőtök módosít, azt a többiek azonnal látják.
+            A PlanitApp egy valós idejű projekt kezelő alkalmazás, beépített chat szobával, feladat kiosztással és probléma kezeléssel. Mindez kis és közepes méretű csapatok részére.
           </p>
           <Button asChild size="lg" className="mt-8 h-12 text-base">
             <Link to="/signup">Ingyenes regisztráció</Link>
@@ -106,15 +106,15 @@ function LandingPage() {
             </Suspense>
           </div>
           <p className="mt-4 text-center text-sm text-pretty text-muted-foreground">
-            Ez a valódi felület: helyezz át, nyiss meg vagy vegyél fel egy kártyát. Csak minta, semmit sem mentünk el.
+            Ez egy demo felület. Itt lehet kipróbálni az applikáció funkcióit. A változtatások nem kerülnek mentésre.
           </p>
         </section>
 
         <section className={cn(container, "grid items-center gap-10 py-24 sm:py-32 lg:grid-cols-[2fr_3fr] lg:gap-16")}>
           <div>
-            <h2 className={heading}>Nem kell frissíteni, és megkérdezni sem.</h2>
+            <h2 className={heading}>Nem kell se kérdezni, se oldalt újratölteni</h2>
             <p className="mt-4 max-w-lg text-lg text-pretty text-muted-foreground">
-              A változások maguktól megjelennek mindenkinél, akinél nyitva van a projekt. Állítsd át az egyik feladatot, és figyeld a másik képernyőt.
+              A feladat módosítások maguktól frissülnek mindenkinél. Szerkesszen egy feladatot és azonnal megjelenik a csapattársánál a változás.
             </p>
           </div>
           <SyncedScreens />
@@ -124,10 +124,10 @@ function LandingPage() {
           <div className={cn(container, "py-24 sm:py-28")}>
             <h2 className={heading}>Ami a közös munkához kell</h2>
             <div className="mt-12 grid gap-x-12 gap-y-16 lg:grid-cols-5">
-              <Feature className="lg:col-span-3" title="Egy link, és bent vannak" text="Te döntöd el, meddig él a meghívólink, hányan használhatják, és milyen szerepkört ad. Ha rossz helyre került, visszavonod.">
+              <Feature className="lg:col-span-3" title="Egy link és máris csapattag" text="Ön dönti el, meddig él a meghívólink, mennyien használhatják, és milyen szerepkörben csatlakoznak. Ha rossz kezekbe került, azonnal visszavonhatja.">
                 <InviteDemo />
               </Feature>
-              <Feature className="lg:col-span-2" title="Mindenki annyit kezel, amennyit kell" text="A tulajdonos és az adminisztrátorok kezelik a tagokat, a többiek a feladatokkal foglalkoznak.">
+              <Feature className="lg:col-span-2" title="Mindenki annyit kezel, amennyit kell" text="A tulajdonos és az adminisztrátorok kezelik a meghívókat és a tagokat, a tagok a feladatokkal és a problémákkal foglalkozhatnak.">
                 <RolesDemo />
               </Feature>
               <Feature className="lg:col-span-2" title="Semmi sem csúszik el észrevétlenül" text="A mai határidő kiemelve, a lejárt pirossal látszik. Egy feladatnak több felelőse is lehet.">
@@ -136,10 +136,10 @@ function LandingPage() {
               <div className="lg:col-span-3">
                 <h3 className="text-xl font-semibold tracking-tight">És ami még benne van</h3>
                 <dl className="mt-6 divide-y border-y">
-                  <Extra title="Keresés és szűrés">Szűrj felelősre és prioritásra, vagy keress rá a feladat szövegére.</Extra>
-                  <Extra title="Külön projektek">Mindegyiknek saját tagjai és feladatai vannak, és egy menüből válthatsz köztük.</Extra>
-                  <Extra title="Telefonon is">Kis képernyőn egyszerre egy oszlopot látsz, és egy menüből állíthatod át az állapotot.</Extra>
-                  <Extra title="Világos és sötét téma">Válassz egyet, vagy kövesse a rendszered beállítását.</Extra>
+                  <Extra title="Keresés és szűrés">Szűrés prioritás, felelős és feladat név alapján. Illetve egy külön gomb a sürgős feladatokra.</Extra>
+                  <Extra title="Külön projektek">Mindegyiknek saját tagjai és feladatai vannak, és egy menüből válthat köztük.</Extra>
+                  <Extra title="Telefonon is">Kis képernyőn egyszerre egy oszlopot lát, és egy menüből állíthatja át az állapotot.</Extra>
+                  <Extra title="Világos és sötét téma">Válasszon egyet témát, vagy használja a rendszer témáját.</Extra>
                   <Extra title="Hibajegyek és chat" soon>
                     Ezeken most dolgozunk, a projekteken belül lesznek elérhetők.
                   </Extra>
@@ -150,7 +150,7 @@ function LandingPage() {
         </section>
 
         <section className={cn(container, "py-24 sm:py-32")}>
-          <h2 className={heading}>Három lépés az első közös tábláig</h2>
+          <h2 className={heading}>Három lépés az első közös feladatig</h2>
           <ol className="mt-12 grid gap-10 md:grid-cols-3">
             {steps.map(({ title, text }, i) => (
               <li key={title} className="border-t-2 border-brand pt-5">
@@ -167,7 +167,7 @@ function LandingPage() {
         <section id="arak" className="scroll-mt-8 border-t">
           <div className={cn(container, "py-24 sm:py-32")}>
             <h2 className={heading}>Árak</h2>
-            <p className="mt-4 max-w-xl text-lg text-pretty text-muted-foreground">Most egyetlen csomag van, és az ingyenes.</p>
+            <p className="mt-4 max-w-xl text-lg text-pretty text-muted-foreground">Most még egyetlen csomag van, és az ingyenes.</p>
             <div className="mt-12 grid gap-6 lg:grid-cols-[2fr_1fr]">
               <div className="grid gap-8 rounded-2xl border-2 border-brand bg-card p-6 sm:grid-cols-2 sm:p-8">
                 <div className="flex flex-col items-start">
@@ -187,7 +187,7 @@ function LandingPage() {
                 </ul>
               </div>
               <div className="rounded-2xl border border-dashed p-6 sm:p-8">
-                <h3 className="text-xl font-semibold">Nagyobb csomag</h3>
+                <h3 className="text-xl font-semibold">PRO csomag</h3>
                 <p className="mt-4 text-2xl font-semibold tracking-tight text-muted-foreground">Még készül</p>
                 <p className="mt-3 text-pretty text-muted-foreground">
                   Azoknak, akiknek {FREE_ORGANIZATION_LIMIT} saját projektnél többre van szükségük. Az ára és a tartalma még nem végleges.
@@ -218,9 +218,9 @@ function LandingPage() {
       <div className="border-t">
         <section className="relative isolate overflow-hidden">
           <div className={cn(container, "relative py-24 max-sm:pb-72 sm:py-36")}>
-            <GreenShapes className="right-[-12%] bottom-[-6rem] w-80 sm:top-1/2 sm:right-0 sm:bottom-auto sm:w-96 sm:-translate-y-1/2 max-lg:sm:translate-x-1/3 lg:w-112" />
+            <GreenShapes className="right-[-12%] bottom-24 w-80 sm:top-1/2 sm:right-0 sm:bottom-auto sm:w-96 sm:-translate-y-1/2 max-lg:sm:translate-x-1/3 lg:w-112" />
             <h2 className="max-w-2xl text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:max-w-md sm:text-6xl lg:max-w-2xl">
-              Kezdjétek a következő feladattal.
+              Kezdjék a következő feladattal.
             </h2>
             <Button asChild size="lg" className="mt-8 h-12 text-base">
               <Link to="/signup">Ingyenes regisztráció</Link>

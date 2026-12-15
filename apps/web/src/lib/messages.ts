@@ -1,0 +1,120 @@
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useMutation,
+  useMutationState,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { toast } from "sonner";
+import type { Mention, Message } from "@planit/shared";
+import { api, inOrg, unwrap } from "./api";
+import { errorMessage } from "./utils";
+
+interface Page {
+  messages: Message[];
+  next: number | null;
+}
+/** The newest page comes first, but the messages inside a page are in order. */
+type Pages = InfiniteData<Page, number | undefined>;
+
+const messagesKey = (organizationId: string) => ["messages", organizationId];
+
+/** Both are kept current by the WebSocket (lib/realtime.ts). */
+export const messagesQuery = (organizationId: string) =>
+  infiniteQueryOptions({
+    queryKey: messagesKey(organizationId),
+    queryFn: ({ pageParam }): Promise<Page> =>
+      unwrap(api.messages.$get({ query: pageParam ? { before: String(pageParam) } : {} }, inOrg(organizationId))),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (page) => page.next,
+    staleTime: 60_000,
+  });
+
+export const unreadQuery = (organizationId: string) =>
+  queryOptions({
+    queryKey: ["unread", organizationId],
+    queryFn: async () => (await unwrap(api.messages.unread.$get({}, inOrg(organizationId)))).unread,
+    staleTime: 60_000,
+    refetchOnWindowFocus: "always", // may have been read in another tab or on another device
+  });
+
+function updatePages(queryClient: QueryClient, organizationId: string, update: (messages: Message[], isNewest: boolean) => Message[]) {
+  const queryKey = messagesKey(organizationId);
+  queryClient.setQueryData<Pages>(
+    queryKey,
+    (data) => data && { ...data, pages: data.pages.map((page, i) => ({ ...page, messages: update(page.messages, i === 0) })) },
+  );
+  // A request that's already under way would overwrite this: start it over.
+  if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
+}
+
+/** Sending is confirmed both by the response and over the WebSocket, in any order. */
+export function addMessage(queryClient: QueryClient, organizationId: string, message: Message) {
+  updatePages(queryClient, organizationId, (messages, isNewest) =>
+    isNewest && !messages.some((m) => m.id === message.id) ? [...messages, message].sort((a, b) => a.seq - b.seq) : messages,
+  );
+}
+
+export function replaceMessage(queryClient: QueryClient, organizationId: string, message: Message) {
+  updatePages(queryClient, organizationId, (messages) =>
+    messages.map((m) => (m.id === message.id && (m.editedAt ?? "") <= (message.editedAt ?? "") ? message : m)),
+  );
+}
+
+export function dropMessage(queryClient: QueryClient, organizationId: string, id: string) {
+  updatePages(queryClient, organizationId, (messages) => messages.filter((m) => m.id !== id));
+}
+
+/** What a message is made of before the server has seen it. */
+export interface Draft {
+  id: string;
+  body: string;
+  mentions: Mention[];
+  createdAt: string;
+}
+
+const sendKey = (organizationId: string) => ["send-message", organizationId];
+
+export function useMessageMutations(organizationId: string) {
+  const queryClient = useQueryClient();
+  const org = inOrg(organizationId);
+
+  return {
+    send: useMutation({
+      mutationKey: sendKey(organizationId),
+      scope: { id: `send-message-${organizationId}` }, // one at a time, to keep their order
+      mutationFn: async ({ id, body }: Draft) => (await unwrap(api.messages.$post({ json: { id, body } }, org))).message,
+      onSuccess: (message) => addMessage(queryClient, organizationId, message),
+      onError: (error) => toast.error(errorMessage(error, "Nem sikerült elküldeni az üzenetet")),
+    }),
+
+    edit: useMutation({
+      mutationFn: async ({ id, body }: { id: string; body: string }) =>
+        (await unwrap(api.messages[":id"].$patch({ param: { id }, json: { body } }, org))).message,
+      onSuccess: (message) => replaceMessage(queryClient, organizationId, message),
+      onError: (error) => toast.error(errorMessage(error, "Nem sikerült módosítani az üzenetet")),
+    }),
+
+    remove: useMutation({
+      mutationFn: (id: string) => unwrap(api.messages[":id"].$delete({ param: { id } }, org)),
+      onSuccess: (_, id) => dropMessage(queryClient, organizationId, id),
+      onError: (error) => toast.error(errorMessage(error, "Nem sikerült törölni az üzenetet")),
+    }),
+  };
+}
+
+/** Messages on their way to the server. */
+export function useSendingMessages(organizationId: string): Draft[] {
+  return useMutationState({
+    filters: { mutationKey: sendKey(organizationId), status: "pending" },
+    select: (mutation) => mutation.state.variables as Draft,
+  });
+}
+
+export async function markRead(queryClient: QueryClient, organizationId: string, seq: number) {
+  queryClient.setQueryData(unreadQuery(organizationId).queryKey, 0);
+  // Not worth an error message: the count is right again after the next one.
+  await unwrap(api.messages.read.$put({ json: { seq } }, inOrg(organizationId))).catch(() => {});
+}

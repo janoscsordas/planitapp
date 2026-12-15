@@ -7,12 +7,12 @@ import { authClient } from "@/lib/auth-client";
 import { errorMessage } from "@/lib/utils";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
 import { redirectIfSignedIn, safeRedirect } from "@/lib/session";
-import { AuthPage, textLink } from "@/components/auth-page";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
 import { FieldGroup, FieldSeparator } from "@/components/ui/field";
 import { PasswordField, TextField } from "@/components/form-fields";
 import { LoadingButton } from "@/components/loading-button";
 import { StatusAlert } from "@/components/status-alert";
-import { GitHubButton } from "@/components/github-button";
+import { GitHubButton } from "@/components/auth/github-button";
 
 export const Route = createFileRoute("/_auth/signup")({
   validateSearch: z.object({ redirect: z.string().optional() }),

@@ -15,6 +15,7 @@ export type OrgVariables = {
   user: Session["user"];
   session: Session["session"];
   organizationId: string;
+  memberId: string;
   role: OrgRole;
 };
 
@@ -48,13 +49,14 @@ export const requireOrg = createMiddleware<{ Variables: OrgVariables }>(async (c
   if (!organizationId) throw new HTTPException(403, { message: "Nincs kiválasztott projekt" });
 
   const [membership] = await db
-    .select({ role: member.role })
+    .select({ id: member.id, role: member.role })
     .from(member)
     .where(and(eq(member.organizationId, organizationId), eq(member.userId, user.id)))
     .limit(1);
   if (!membership) throw new HTTPException(403, { message: "Nem vagy tagja ennek a projektnek" });
 
   c.set("organizationId", organizationId);
+  c.set("memberId", membership.id);
   c.set("role", membership.role as OrgRole);
   await next();
 });

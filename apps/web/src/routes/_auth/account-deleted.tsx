@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { refreshAuth } from "@/lib/session";
-import { AuthPage, textLink } from "@/components/auth-page";
+import { AuthPage, textLink } from "@/components/auth/auth-page";
 
 /** Landing page for the account-deletion confirmation link. */
 export const Route = createFileRoute("/_auth/account-deleted")({

@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { errorMessage } from "@/lib/utils";
 import { useActiveOrg } from "@/lib/org";
 import { validate, formValues, type FieldErrors } from "@/lib/form";
+import { PageHeader } from "@/components/page-header";
 import { SectionBody, SectionCard, SectionFooter } from "@/components/section-card";
 import { TextField } from "@/components/form-fields";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -47,8 +48,7 @@ function OrganizationSettingsPage() {
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Projekt</h1>
-
+      <PageHeader title="Projekt" />
       <SectionCard title="Általános">
         <form onSubmit={onSave} noValidate>
           <SectionBody>
