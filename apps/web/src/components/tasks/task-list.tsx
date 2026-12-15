@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskStatus } from "@planit/shared";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LoadMore, TASKS_PER_STEP } from "./load-more";
 import { StatusMenu } from "./status-menu";
 import { AssigneeAvatars, DueDateLabel, PriorityLabel, type TaskMember } from "./task-meta";
 
@@ -37,9 +38,11 @@ interface TaskListProps {
 }
 
 /** When there's little room, each task's details move under its name. */
-export function TaskList({ tasks, members, onOpen, onStatusChange }: TaskListProps) {
+export const TaskList = memo(function TaskList({ tasks, members, onOpen, onStatusChange }: TaskListProps) {
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: "dueDate", descending: false });
   const sorted = useMemo(() => sortTasks(tasks, sort.key, sort.descending), [tasks, sort]);
+  const [limit, setLimit] = useState(TASKS_PER_STEP);
+  const shown = sorted.slice(0, limit);
 
   const header = (key: SortKey, className?: string) => {
     const active = sort.key === key;
@@ -88,43 +91,49 @@ export function TaskList({ tasks, members, onOpen, onStatusChange }: TaskListPro
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sorted.map((task) => {
-              const assignees = <AssigneeAvatars members={members.filter((m) => task.assigneeIds.includes(m.id))} />;
-              return (
-                <TableRow key={task.id} className="cursor-pointer" onClick={() => onOpen(task.id)}>
-                  <TableCell className="w-full py-2.5 pl-4 whitespace-normal">
-                    <button
-                      type="button"
-                      className={cn(
-                        "cursor-pointer rounded-sm text-left font-medium outline-none wrap-anywhere focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                        task.status === "done" && "text-muted-foreground line-through",
-                      )}
-                    >
-                      {task.title}
-                    </button>
-                    <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 @2xl:hidden">
-                      <PriorityLabel priority={task.priority} />
-                      <DueDateLabel task={task} />
-                      {assignees}
-                    </div>
-                  </TableCell>
-                  <TableCell className="@max-2xl:pr-3 @max-2xl:align-top">
-                    <StatusMenu task={task} onChange={(status) => onStatusChange(task.id, status)} />
-                  </TableCell>
-                  <TableCell className="@max-2xl:hidden">
-                    <PriorityLabel priority={task.priority} />
-                  </TableCell>
-                  <TableCell className="@max-2xl:hidden">
-                    <DueDateLabel task={task} />
-                  </TableCell>
-                  <TableCell className="pr-4 @max-2xl:hidden">{assignees}</TableCell>
-                </TableRow>
-              );
-            })}
+            {shown.map((task) => (
+              <TaskRow key={task.id} task={task} members={members} onOpen={onOpen} onStatusChange={onStatusChange} />
+            ))}
           </TableBody>
         </Table>
         {sorted.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nincs feladat</p>}
       </div>
+      {shown.length < sorted.length && <LoadMore key={limit} onReach={() => setLimit((current) => current + TASKS_PER_STEP)} />}
     </div>
   );
-}
+});
+
+/** Memoized, so showing more tasks or sorting doesn't re-render the ones already there. */
+const TaskRow = memo(function TaskRow({ task, members, onOpen, onStatusChange }: Omit<TaskListProps, "tasks"> & { task: Task }) {
+  const assignees = <AssigneeAvatars members={members.filter((m) => task.assigneeIds.includes(m.id))} />;
+  return (
+    <TableRow className="cursor-pointer" onClick={() => onOpen(task.id)}>
+      <TableCell className="w-full py-2.5 pl-4 whitespace-normal">
+        <button
+          type="button"
+          className={cn(
+            "cursor-pointer rounded-sm text-left font-medium outline-none wrap-anywhere focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            task.status === "done" && "text-muted-foreground line-through",
+          )}
+        >
+          {task.title}
+        </button>
+        <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 @2xl:hidden">
+          <PriorityLabel priority={task.priority} />
+          <DueDateLabel task={task} />
+          {assignees}
+        </div>
+      </TableCell>
+      <TableCell className="@max-2xl:pr-3 @max-2xl:align-top">
+        <StatusMenu task={task} onChange={(status) => onStatusChange(task.id, status)} />
+      </TableCell>
+      <TableCell className="@max-2xl:hidden">
+        <PriorityLabel priority={task.priority} />
+      </TableCell>
+      <TableCell className="@max-2xl:hidden">
+        <DueDateLabel task={task} />
+      </TableCell>
+      <TableCell className="pr-4 @max-2xl:hidden">{assignees}</TableCell>
+    </TableRow>
+  );
+});

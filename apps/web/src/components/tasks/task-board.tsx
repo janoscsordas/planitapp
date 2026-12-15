@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -23,7 +23,8 @@ import { useElementWidth } from "@/hooks/use-element-width";
 import { inColumn } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { StatusDot, StatusMenu } from "./status-menu";
+import { LoadMore, TASKS_PER_STEP } from "./load-more";
+import { StatusDot } from "./status-menu";
 import { SortableTaskCard, TaskCard } from "./task-card";
 import type { TaskMember } from "./task-meta";
 
@@ -47,6 +48,8 @@ const collisionDetection: CollisionDetection = (args) => {
 
 interface TaskBoardProps {
   tasks: Task[];
+  /** Includes those that a filter hides from `tasks`, so cards can be placed relative to them. */
+  allTasks?: Task[];
   members: TaskMember[];
   onOpen: (id: string) => void;
   onAdd: (status: TaskStatus) => void;
@@ -54,13 +57,15 @@ interface TaskBoardProps {
   onStatusChange: (id: string, status: TaskStatus) => void;
 }
 
-export function TaskBoard({ tasks, members, onOpen, onAdd, onMove, onStatusChange }: TaskBoardProps) {
+export const TaskBoard = memo(function TaskBoard({ tasks, allTasks = tasks, members, onOpen, onAdd, onMove, onStatusChange }: TaskBoardProps) {
   const [ref, width] = useElementWidth();
   const narrow = width !== undefined && width < TWO_COLUMNS_MIN_WIDTH;
   const [selected, setSelected] = useState<TaskStatus>("todo"); // the one column shown when narrow
   const [activeId, setActiveId] = useState<string | null>(null);
   // While dragging, the arrangement on screen differs from the saved one.
   const [draft, setDraft] = useState<Columns | null>(null);
+  // Long columns show only their first tasks until they're scrolled.
+  const [limits, setLimits] = useState(() => Object.fromEntries(TASK_STATUSES.map((s) => [s, TASKS_PER_STEP])) as Record<TaskStatus, number>);
 
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const saved = useMemo(
@@ -69,6 +74,9 @@ export function TaskBoard({ tasks, members, onOpen, onAdd, onMove, onStatusChang
   );
   const columns = draft ?? saved;
   const activeTask = activeId ? byId.get(activeId) : undefined;
+  /** How many of a column's tasks are on screen. The dragged one has to be, wherever it is. */
+  const shownCount = (status: TaskStatus) =>
+    Math.min(columns[status].length, Math.max(limits[status], activeId ? columns[status].indexOf(activeId) + 1 : 0));
 
   // After a drop the draft stays up until the (optimistically) saved order has caught up, to avoid a flash of the old one.
   useEffect(() => {
@@ -93,7 +101,7 @@ export function TaskBoard({ tasks, members, onOpen, onAdd, onMove, onStatusChang
     if (!from || !to || from === to) return; // inside a column, the sortable list shows the new order by itself
     const target = columns[to];
     const below = active.rect.current.translated && active.rect.current.translated.top > over.rect.top + over.rect.height / 2;
-    const index = isStatus(over.id) ? target.length : target.indexOf(String(over.id)) + (below ? 1 : 0);
+    const index = isStatus(over.id) ? shownCount(to) : target.indexOf(String(over.id)) + (below ? 1 : 0);
     setDraft({ ...columns, [from]: columns[from].filter((t) => t !== id), [to]: target.toSpliced(index, 0, id) });
   }
 
@@ -104,12 +112,20 @@ export function TaskBoard({ tasks, members, onOpen, onAdd, onMove, onStatusChang
     if (!over || !status || !byId.has(id)) return setDraft(null);
 
     const from = columns[status].indexOf(id);
-    const to = isStatus(over.id) ? columns[status].length - 1 : columns[status].indexOf(String(over.id));
+    const to = isStatus(over.id) ? shownCount(status) - 1 : columns[status].indexOf(String(over.id));
     const order = to === -1 ? columns[status] : arrayMove(columns[status], from, to);
     if (order.join() === saved[status].join()) return setDraft(null);
 
     setDraft({ ...columns, [status]: order });
-    onMove(id, { status, beforeId: order[order.indexOf(id) + 1] ?? null });
+    const index = order.indexOf(id);
+    onMove(id, { status, beforeId: order[index + 1] ?? taskAfter(status, order[index - 1], id) });
+  }
+
+  /** What follows the last card of a filtered column, so that a card dropped there lands next to it and not at the very end. */
+  function taskAfter(status: TaskStatus, previousId: string | undefined, movedId: string) {
+    const column = inColumn(allTasks, status).filter((t) => t.id !== movedId);
+    const index = column.findIndex((t) => t.id === previousId);
+    return index === -1 ? null : (column[index + 1]?.id ?? null);
   }
 
   const title = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? "";
@@ -149,24 +165,33 @@ export function TaskBoard({ tasks, members, onOpen, onAdd, onMove, onStatusChang
         {narrow && <ColumnTabs columns={columns} selected={selected} onSelect={setSelected} />}
         {/* Sized by the room the board actually has, which depends on the sidebar too. */}
         <div className="grid items-start gap-4 @min-[36rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
-          {TASK_STATUSES.filter((status) => !narrow || status === selected).map((status) => (
-            <Column key={status} status={status} ids={columns[status]} narrow={narrow} onAdd={() => onAdd(status)}>
-              {columns[status].map((id) => {
-                const task = byId.get(id); // may have been deleted by someone else mid-drag
-                if (!task) return null;
-                return (
-                  <SortableTaskCard
-                    key={id}
-                    task={task}
-                    members={members}
-                    onOpen={() => onOpen(id)}
-                    // With one column on screen there's nowhere to drag it to.
-                    footer={narrow && <StatusMenu task={task} onChange={(to) => onStatusChange(id, to)} />}
+          {TASK_STATUSES.filter((status) => !narrow || status === selected).map((status) => {
+            const shown = columns[status].slice(0, shownCount(status));
+            return (
+              <Column key={status} status={status} ids={shown} total={columns[status].length} narrow={narrow} onAdd={() => onAdd(status)}>
+                {shown.map((id) => {
+                  const task = byId.get(id); // may have been deleted by someone else mid-drag
+                  if (!task) return null;
+                  return (
+                    <SortableTaskCard
+                      key={id}
+                      task={task}
+                      members={members}
+                      onOpen={onOpen}
+                      // With one column on screen there's nowhere to drag it to.
+                      onStatusChange={narrow ? onStatusChange : undefined}
+                    />
+                  );
+                })}
+                {shown.length < columns[status].length && (
+                  <LoadMore
+                    key={limits[status]}
+                    onReach={() => setLimits((current) => ({ ...current, [status]: current[status] + TASKS_PER_STEP }))}
                   />
-                );
-              })}
-            </Column>
-          ))}
+                )}
+              </Column>
+            );
+          })}
         </div>
       </div>
       <DragOverlay>
@@ -174,7 +199,7 @@ export function TaskBoard({ tasks, members, onOpen, onAdd, onMove, onStatusChang
       </DragOverlay>
     </DndContext>
   );
-}
+});
 
 interface ColumnTabsProps {
   columns: Columns;
@@ -209,13 +234,15 @@ function ColumnTabs({ columns, selected, onSelect }: ColumnTabsProps) {
 
 interface ColumnProps {
   status: TaskStatus;
+  /** The tasks shown, which may not be all of them. */
   ids: string[];
+  total: number;
   narrow: boolean;
   onAdd: () => void;
   children: React.ReactNode;
 }
 
-function Column({ status, ids, narrow, onAdd, children }: ColumnProps) {
+function Column({ status, ids, total, narrow, onAdd, children }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const label = TASK_STATUS_LABELS[status];
   return (
@@ -232,7 +259,7 @@ function Column({ status, ids, narrow, onAdd, children }: ColumnProps) {
       <header className="flex items-center gap-2 py-2 pr-2 pl-3">
         <StatusDot status={status} />
         <h2 className="text-sm font-medium">{label}</h2>
-        <span className="text-xs text-muted-foreground">{ids.length}</span>
+        <span className="text-xs text-muted-foreground">{total}</span>
         <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" aria-label={`Új feladat ide: ${label}`} onClick={onAdd}>
           <PlusIcon />
         </Button>

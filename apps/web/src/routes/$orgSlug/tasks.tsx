@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { AlarmClockIcon, ListIcon, PlusIcon, SearchIcon, SquareKanbanIcon } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { TASK_PRIORITIES, TASK_PRIORITY_LABELS, type TaskStatus } from "@planit/shared";
+import { TASK_PRIORITIES, TASK_PRIORITY_LABELS, type MoveTaskInput, type TaskStatus } from "@planit/shared";
 import { useActiveOrg } from "@/lib/org";
 import { inColumn, isUrgent, tasksQuery, useTaskMutations } from "@/lib/tasks";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ function TasksPage() {
   const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_STORAGE_KEY) === "list" ? "list" : "board"));
   const [creating, setCreating] = useState<TaskStatus | null>(null);
   const [search, setSearch] = useState("");
+  const searched = useDeferredValue(search); // typing doesn't wait for the tasks to re-render
   const [assignee, setAssignee] = useState("all");
   const [priority, setPriority] = useState("all");
 
@@ -49,7 +50,10 @@ function TasksPage() {
   const myMemberId = members.find((m) => m.userId === session.user.id)?.id;
   const openTask = tasks.find((t) => t.id === openId);
 
-  const open = (task?: string) => navigate({ search: (prev) => ({ ...prev, task }), resetScroll: false });
+  // The board and the list are memoized, so what they're given has to be stable.
+  const open = useCallback((task?: string) => navigate({ search: (prev) => ({ ...prev, task }), resetScroll: false }), [navigate]);
+  const { mutate: mutateMove } = move;
+  const moveTask = useCallback((id: string, to: MoveTaskInput) => mutateMove({ id, to }), [mutateMove]);
   const setUrgent = (on: boolean) => navigate({ search: (prev) => ({ ...prev, urgent: on || undefined }), replace: true, resetScroll: false });
 
   function switchView(next: View) {
@@ -58,9 +62,10 @@ function TasksPage() {
   }
 
   /** To the top of the column, like a status change in the dialog. */
-  function changeStatus(id: string, status: TaskStatus) {
-    move.mutate({ id, to: { status, beforeId: inColumn(tasks, status)[0]?.id ?? null } });
-  }
+  const changeStatus = useCallback(
+    (id: string, status: TaskStatus) => moveTask(id, { status, beforeId: inColumn(tasks, status)[0]?.id ?? null }),
+    [moveTask, tasks],
+  );
 
   // A stale link, or somebody deleted it while it was open.
   const missing = !!openId && !openTask;
@@ -71,7 +76,7 @@ function TasksPage() {
   }, [missing]);
 
   const filtered = useMemo(() => {
-    const text = search.trim().toLocaleLowerCase("hu");
+    const text = searched.trim().toLocaleLowerCase("hu");
     return tasks.filter(
       (t) =>
         (!text || `${t.title}\n${t.description}`.toLocaleLowerCase("hu").includes(text)) &&
@@ -79,7 +84,7 @@ function TasksPage() {
         (priority === "all" || t.priority === priority) &&
         (!urgent || isUrgent(t)),
     );
-  }, [tasks, search, assignee, priority, urgent]);
+  }, [tasks, searched, assignee, priority, urgent]);
   const isFiltering = search.trim() !== "" || assignee !== "all" || priority !== "all" || urgent;
 
   return (
@@ -177,10 +182,11 @@ function TasksPage() {
           {view === "board" ? (
             <TaskBoard
               tasks={filtered}
+              allTasks={tasks}
               members={members}
               onOpen={open}
               onAdd={setCreating}
-              onMove={(id, to) => move.mutate({ id, to })}
+              onMove={moveTask}
               onStatusChange={changeStatus}
             />
           ) : (
