@@ -23,6 +23,23 @@ The browser only ever talks to one origin. In development Vite proxies `/api` to
 port 3000; in production a reverse proxy (Caddy) does the same. Auth cookies are therefore
 first-party and there is no CORS to configure.
 
+### Finding your way around
+
+Start from the URL: the file in `apps/web/src/routes` with the same name is the page, and the rest follows from its
+imports. Tasks goes through every layer, so it's a good one to read first:
+
+| What                      | Where                                    |
+| ------------------------- | ---------------------------------------- |
+| Page (`/<slug>/tasks`)    | `apps/web/src/routes/$orgSlug/tasks.tsx` |
+| Its components            | `apps/web/src/components/tasks/`         |
+| Loading and saving        | `apps/web/src/lib/tasks.ts`              |
+| Types and validation      | `packages/shared/src/tasks.ts`           |
+| API endpoints             | `apps/api/src/routes/tasks.ts`           |
+| Database table            | `apps/api/src/db/schema/tasks.ts`        |
+
+`apps/web/src/components` has a folder for each feature. Loose files are used across features, and `ui/` holds the
+shadcn components.
+
 ## Getting started
 
 ```sh
