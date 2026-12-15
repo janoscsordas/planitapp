@@ -11,7 +11,7 @@ import {
 export const workspaceNav = [
   { to: "/$orgSlug/tasks", label: "Feladatok", icon: ListTodoIcon, description: "Tervezd meg, oszd ki és végezd el a csapat munkáját." },
   { to: "/$orgSlug/issues", label: "Hibajegyek", icon: CircleDotIcon, description: "Jelentsd a hibákat, és kövesd őket a javításig.", comingSoon: true },
-  { to: "/$orgSlug/chat", label: "Chat", icon: MessagesSquareIcon, description: "Beszélgess valós időben a csapattársaiddal.", comingSoon: true },
+  { to: "/$orgSlug/chat", label: "Chat", icon: MessagesSquareIcon, description: "Beszélgess valós időben a csapattársaiddal." },
 ] as const;
 
 export const manageNav = [

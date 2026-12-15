@@ -1,4 +1,5 @@
 import { Link, useMatchRoute, useParams } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
   Sidebar,
@@ -9,12 +10,15 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { unreadQuery } from "@/lib/messages";
 import { homeNav, manageNav, workspaceNav } from "@/lib/nav";
+import { useActiveOrg } from "@/lib/org";
 
 type NavItem = typeof homeNav | (typeof workspaceNav)[number] | (typeof manageNav)[number];
 
@@ -53,11 +57,28 @@ function NavGroup({ label, items }: { label?: string; items: readonly NavItem[] 
                     <span>{label}</span>
                   </Link>
                 </SidebarMenuButton>
+                {to === "/$orgSlug/chat" && <UnreadBadge />}
               </SidebarMenuItem>
             );
           })}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
+  );
+}
+
+function UnreadBadge() {
+  const { org } = useActiveOrg();
+  const { data: unread = 0 } = useQuery(unreadQuery(org.id));
+  if (unread === 0) return null;
+  return (
+    <>
+      <SidebarMenuBadge className="rounded-full bg-primary text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-[active=true]/menu-button:text-primary-foreground">
+        {unread > 99 ? "99+" : unread}
+        <span className="sr-only">olvasatlan üzenet</span>
+      </SidebarMenuBadge>
+      {/* Instead of the number while the sidebar is collapsed to icons. */}
+      <span aria-hidden className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-brand group-data-[collapsible=icon]:block" />
+    </>
   );
 }

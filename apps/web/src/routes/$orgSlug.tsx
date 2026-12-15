@@ -84,8 +84,8 @@ function AppLayout() {
             </div>
           </header>
           <div id="app-scroll" data-scroll-restoration-id="app-scroll" className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-            {/* Pages that need the full width (boards) mark themselves with data-wide. */}
-            <div className="mx-auto w-full max-w-5xl px-4 has-data-wide:max-w-none pt-4 pb-12 sm:px-8">
+            {/* Pages that need the full width (boards) mark themselves with data-wide, those that fit the height (chat) with data-fill. */}
+            <div className="mx-auto w-full max-w-5xl px-4 has-data-wide:max-w-none pt-4 pb-12 has-data-fill:h-full has-data-fill:pt-0 has-data-fill:pb-4 sm:px-8">
               {/* Keyed, so forms and filters don't carry over to another organization. */}
               <Outlet key={organizationId} />
             </div>

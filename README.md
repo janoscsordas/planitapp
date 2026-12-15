@@ -127,6 +127,12 @@ Chain new routers onto `routes` in `apps/api/src/index.ts`, and they appear on t
 in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap calls in
 `unwrap(...)` to get the typed success body or an `ApiError`.
 
+## Chat
+
+Each project has one chat room (`apps/web/src/components/chat`). Mentions are stored in the text as `<@userId>` and
+`<#taskId>`, next to a `mentions` list with the names at the time, so they can still be shown after the person or the task
+is gone (`packages/shared/src/messages.ts`). `message_read` has how far each member has read, for the unread badge.
+
 ## Realtime
 
 Each signed-in tab holds one WebSocket to `/api/ws?organizationId=…`, subscribed to that organization.
