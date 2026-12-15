@@ -1,0 +1,160 @@
+import { zValidator } from "@hono/zod-validator";
+import { HTTPException } from "hono/http-exception";
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+  MESSAGES_PAGE_SIZE,
+  editMessageSchema,
+  listMessagesSchema,
+  mentionedIds,
+  readMessagesSchema,
+  sendMessageSchema,
+  type Mention,
+  type Message,
+} from "@planit/shared";
+import { db } from "../db";
+import { member, message, messageRead, task, user } from "../db/schema";
+import { createOrgRouter } from "../lib/hono";
+import { requireOrg } from "../middleware/auth";
+import { publish } from "../realtime/hub";
+
+const notFound = () => new HTTPException(404, { message: "Ez az üzenet már nem létezik" });
+
+const toMessage = ({ organizationId: _, authorId: __, ...row }: typeof message.$inferSelect, author: Message["author"]): Message => ({
+  ...row,
+  author: author && { id: author.id, name: author.name, image: author.image ?? null },
+  createdAt: row.createdAt.toISOString(),
+  editedAt: row.editedAt?.toISOString() ?? null,
+});
+
+/** Only what belongs to the project, so nobody can find out the names of other people or tasks by guessing ids. */
+async function findMentions(organizationId: string, body: string): Promise<Mention[]> {
+  const ids = mentionedIds(body);
+  const [users, tasks] = await Promise.all([
+    ids.user.length === 0
+      ? []
+      : db
+          .select({ id: user.id, label: user.name })
+          .from(member)
+          .innerJoin(user, eq(user.id, member.userId))
+          .where(and(eq(member.organizationId, organizationId), inArray(member.userId, ids.user))),
+    ids.task.length === 0
+      ? []
+      : db
+          .select({ id: task.id, label: task.title })
+          .from(task)
+          .where(and(eq(task.organizationId, organizationId), inArray(task.id, ids.task))),
+  ]);
+  return [...users.map((u) => ({ type: "user" as const, ...u })), ...tasks.map((t) => ({ type: "task" as const, ...t }))];
+}
+
+async function findMessage(organizationId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(message)
+    .where(and(eq(message.id, id), eq(message.organizationId, organizationId)));
+  return row;
+}
+
+export const messageRoutes = createOrgRouter()
+  .use(requireOrg)
+
+  /** A page of messages, oldest first. `next` is the `before` of the page with the ones preceding them. */
+  .get("/", zValidator("query", listMessagesSchema), async (c) => {
+    const { before } = c.req.valid("query");
+    const rows = await db
+      .select({ message, author: { id: user.id, name: user.name, image: user.image } })
+      .from(message)
+      .leftJoin(user, eq(user.id, message.authorId))
+      .where(and(eq(message.organizationId, c.var.organizationId), before ? lt(message.seq, before) : undefined))
+      .orderBy(desc(message.seq))
+      .limit(MESSAGES_PAGE_SIZE + 1);
+    const page = rows.slice(0, MESSAGES_PAGE_SIZE);
+    return c.json({
+      messages: page.map((row) => toMessage(row.message, row.author)).reverse(),
+      next: rows.length > page.length ? page.at(-1)!.message.seq : null,
+    });
+  })
+
+  .get("/unread", async (c) => {
+    const { organizationId, memberId, user } = c.var;
+    const [me] = await db
+      .select({ joinedAt: member.createdAt, seq: messageRead.seq })
+      .from(member)
+      .leftJoin(messageRead, eq(messageRead.memberId, member.id))
+      .where(eq(member.id, memberId));
+    const unread = await db.$count(
+      message,
+      and(
+        eq(message.organizationId, organizationId),
+        or(isNull(message.authorId), ne(message.authorId, user.id)),
+        // What was said before they joined isn't news.
+        me!.seq === null ? gt(message.createdAt, me!.joinedAt) : gt(message.seq, me!.seq),
+      ),
+    );
+    return c.json({ unread });
+  })
+
+  .put("/read", zValidator("json", readMessagesSchema), async (c) => {
+    const { seq } = c.req.valid("json");
+    await db
+      .insert(messageRead)
+      .values({ memberId: c.var.memberId, seq })
+      .onConflictDoUpdate({ target: messageRead.memberId, set: { seq: sql`greatest(${messageRead.seq}, excluded.seq)` } });
+    return c.json({ ok: true }, 200);
+  })
+
+  .post("/", zValidator("json", sendMessageSchema), async (c) => {
+    const { id, body } = c.req.valid("json");
+    const { organizationId, user } = c.var;
+    const author = { id: user.id, name: user.name, image: user.image ?? null };
+    const [row] = await db
+      .insert(message)
+      .values({ id, organizationId, authorId: user.id, body, mentions: await findMentions(organizationId, body) })
+      .onConflictDoNothing({ target: message.id })
+      .returning();
+    if (!row) {
+      // Sent again because the first response got lost.
+      const sent = await findMessage(organizationId, id);
+      if (sent?.authorId !== user.id) throw new HTTPException(409, { message: "Nem sikerült elküldeni az üzenetet" });
+      return c.json({ message: toMessage(sent, author) }, 200);
+    }
+    const saved = toMessage(row, author);
+    publish(organizationId, { type: "message.created", message: saved });
+    return c.json({ message: saved }, 201);
+  })
+
+  .patch("/:id", zValidator("json", editMessageSchema), async (c) => {
+    const { body } = c.req.valid("json");
+    const { organizationId, user } = c.var;
+    const current = await findMessage(organizationId, c.req.param("id"));
+    if (!current) throw notFound();
+    if (current.authorId !== user.id) throw new HTTPException(403, { message: "Csak a saját üzenetedet szerkesztheted" });
+
+    const found = await findMentions(organizationId, body);
+    // Those mentioned earlier stay mentions even if they're gone by now.
+    const { user: userIds, task: taskIds } = mentionedIds(body);
+    const gone = current.mentions.filter(
+      (m) => (m.type === "user" ? userIds : taskIds).includes(m.id) && !found.some((f) => f.type === m.type && f.id === m.id),
+    );
+    const [row] = await db
+      .update(message)
+      .set({ body, mentions: [...found, ...gone], editedAt: new Date() })
+      .where(eq(message.id, current.id))
+      .returning();
+    if (!row) throw notFound();
+    const saved = toMessage(row, { id: user.id, name: user.name, image: user.image ?? null });
+    publish(organizationId, { type: "message.edited", message: saved });
+    return c.json({ message: saved }, 200);
+  })
+
+  .delete("/:id", async (c) => {
+    const { organizationId, user, role } = c.var;
+    const current = await findMessage(organizationId, c.req.param("id"));
+    if (!current) throw notFound();
+    if (role === "member" && current.authorId !== user.id) {
+      throw new HTTPException(403, { message: "Csak a szerző vagy egy adminisztrátor törölheti az üzenetet" });
+    }
+    await db.delete(message).where(eq(message.id, current.id));
+    publish(organizationId, { type: "message.deleted", id: current.id });
+    return c.json({ ok: true }, 200);
+  });
