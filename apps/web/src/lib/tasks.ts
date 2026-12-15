@@ -1,7 +1,8 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { CreateTaskInput, MoveTaskInput, Task, TaskStatus, UpdateTaskInput } from "@planit/shared";
+import { TASK_PRIORITIES, type CreateTaskInput, type MoveTaskInput, type Task, type TaskStatus, type UpdateTaskInput } from "@planit/shared";
 import { api, inOrg, unwrap } from "./api";
+import { today } from "./dates";
 import { errorMessage } from "./utils";
 
 const tasksKey = (organizationId: string) => ["tasks", organizationId];
@@ -37,6 +38,23 @@ export function dropTask(queryClient: QueryClient, organizationId: string, id: s
 
 export function inColumn(tasks: Task[], status: TaskStatus): Task[] {
   return tasks.filter((t) => t.status === status).sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1));
+}
+
+/** Open, and overdue or due by tomorrow, or within 3 days when its priority is urgent. */
+export function isUrgent(task: Task): boolean {
+  return task.status !== "done" && !!task.dueDate && task.dueDate <= today(task.priority === "urgent" ? 3 : 1);
+}
+
+/** The earliest due date comes first, then the most important. */
+export function urgentTasks(tasks: Task[]): Task[] {
+  return tasks
+    .filter(isUrgent)
+    .sort(
+      (a, b) =>
+        a.dueDate!.localeCompare(b.dueDate!) ||
+        TASK_PRIORITIES.indexOf(b.priority) - TASK_PRIORITIES.indexOf(a.priority) ||
+        (a.id < b.id ? -1 : 1),
+    );
 }
 
 /** Where the server will put the task (see positionBefore in the API), for showing a move before it's confirmed. */

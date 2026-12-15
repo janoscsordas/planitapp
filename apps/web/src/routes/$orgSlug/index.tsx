@@ -1,19 +1,25 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowUpRightIcon, ChevronRightIcon, UserPlusIcon } from "lucide-react";
 import { roleLabel } from "@planit/shared";
 import { useActiveOrg } from "@/lib/org";
 import { manageNav, workspaceNav } from "@/lib/nav";
+import { today } from "@/lib/dates";
+import { tasksQuery, urgentTasks } from "@/lib/tasks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { AssigneeAvatars, DueDateLabel, PriorityLabel } from "@/components/tasks/task-meta";
 import { UserAvatar } from "@/components/user-avatar";
 
 export const Route = createFileRoute("/$orgSlug/")({
+  loader: ({ context: { queryClient, organizationId } }) => queryClient.query({ ...tasksQuery(organizationId), staleTime: "static" }),
   component: DashboardPage,
 });
 
 const TEAM_PREVIEW = 5;
+const URGENT_PREVIEW = 5;
 
 function greeting(hour: number) {
   if (hour >= 5 && hour < 10) return "Jó reggelt";
@@ -43,6 +49,8 @@ function DashboardPage() {
           </Button>
         )}
       </div>
+
+      <UrgentTasks />
 
       <section aria-label="Munkaterület" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {workspaceNav.map((item) => (
@@ -126,5 +134,63 @@ function DashboardPage() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** Each one opens on the tasks page. */
+function UrgentTasks() {
+  const { organizationId } = Route.useRouteContext();
+  const params = Route.useParams();
+  const { org } = useActiveOrg();
+  const { data: tasks } = useSuspenseQuery(tasksQuery(organizationId));
+  const urgent = urgentTasks(tasks);
+  const overdue = urgent.filter((t) => t.dueDate! < today()).length;
+
+  return (
+    <Card className="gap-3 pb-3 shadow-none">
+      <CardHeader>
+        <CardTitle>
+          <h2>Sürgős feladatok</h2>
+        </CardTitle>
+        {urgent.length > 0 && (
+          <CardAction className="text-sm text-muted-foreground">
+            {urgent.length} feladat
+            {overdue > 0 && <span className="text-destructive">, ebből {overdue} lejárt</span>}
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="px-3">
+        {urgent.length === 0 ? (
+          <p className="px-3 pb-3 text-sm text-muted-foreground">Most nincs sürgős feladat.</p>
+        ) : (
+          <ul>
+            {urgent.slice(0, URGENT_PREVIEW).map((task) => (
+              <li key={task.id}>
+                <Item asChild size="sm" className="flex-nowrap px-3 py-2">
+                  <Link to="/$orgSlug/tasks" params={params} search={{ task: task.id }}>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="wrap-anywhere">{task.title}</ItemTitle>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <PriorityLabel priority={task.priority} />
+                        <DueDateLabel task={task} />
+                      </div>
+                    </ItemContent>
+                    <ItemActions>
+                      <AssigneeAvatars members={org.members.filter((m) => task.assigneeIds.includes(m.id))} />
+                      <ChevronRightIcon className="size-4 text-muted-foreground" />
+                    </ItemActions>
+                  </Link>
+                </Item>
+              </li>
+            ))}
+          </ul>
+        )}
+        {urgent.length > URGENT_PREVIEW && (
+          <Button asChild variant="ghost" size="sm" className="w-full">
+            <Link to="/$orgSlug/tasks" params={params} search={{ urgent: true }}>Összes sürgős feladat megtekintése ({urgent.length})</Link>
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   );
 }

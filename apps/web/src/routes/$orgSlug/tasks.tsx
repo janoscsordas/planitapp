@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ListIcon, PlusIcon, SearchIcon, SquareKanbanIcon } from "lucide-react";
+import { AlarmClockIcon, ListIcon, PlusIcon, SearchIcon, SquareKanbanIcon } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { TASK_PRIORITIES, TASK_PRIORITY_LABELS, type TaskStatus } from "@planit/shared";
 import { useActiveOrg } from "@/lib/org";
-import { inColumn, tasksQuery, useTaskMutations } from "@/lib/tasks";
+import { inColumn, isUrgent, tasksQuery, useTaskMutations } from "@/lib/tasks";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,8 +17,8 @@ import { TaskList } from "@/components/tasks/task-list";
 import { TaskDialog } from "@/components/tasks/task-dialog";
 
 export const Route = createFileRoute("/$orgSlug/tasks")({
-  /** `task` is the open one, so a task can be linked to. */
-  validateSearch: z.object({ task: z.string().optional() }),
+  /** `task` is the open one, so a task can be linked to. `urgent` shows only the urgent ones, see isUrgent. */
+  validateSearch: z.object({ task: z.string().optional(), urgent: z.boolean().optional() }),
   loader: ({ context: { queryClient, organizationId } }) => queryClient.query({ ...tasksQuery(organizationId), staleTime: "static" }),
   component: TasksPage,
 });
@@ -34,7 +34,7 @@ const VIEW_STORAGE_KEY = "tasks-view";
 function TasksPage() {
   const { organizationId } = Route.useRouteContext();
   const { org, session, canManage } = useActiveOrg();
-  const { task: openId } = Route.useSearch();
+  const { task: openId, urgent = false } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data: tasks } = useSuspenseQuery(tasksQuery(organizationId));
   const { create, edit, move, remove } = useTaskMutations(organizationId);
@@ -49,7 +49,8 @@ function TasksPage() {
   const myMemberId = members.find((m) => m.userId === session.user.id)?.id;
   const openTask = tasks.find((t) => t.id === openId);
 
-  const open = (task?: string) => navigate({ search: { task }, resetScroll: false });
+  const open = (task?: string) => navigate({ search: (prev) => ({ ...prev, task }), resetScroll: false });
+  const setUrgent = (on: boolean) => navigate({ search: (prev) => ({ ...prev, urgent: on || undefined }), replace: true, resetScroll: false });
 
   function switchView(next: View) {
     setView(next);
@@ -66,7 +67,7 @@ function TasksPage() {
   useEffect(() => {
     if (!missing) return;
     toast.info("Ez a feladat már nem érhető el", { id: "task-missing" });
-    void navigate({ search: {}, replace: true, resetScroll: false });
+    void navigate({ search: (prev) => ({ ...prev, task: undefined }), replace: true, resetScroll: false });
   }, [missing]);
 
   const filtered = useMemo(() => {
@@ -75,10 +76,11 @@ function TasksPage() {
       (t) =>
         (!text || `${t.title}\n${t.description}`.toLocaleLowerCase("hu").includes(text)) &&
         (assignee === "all" || (assignee === "none" ? t.assigneeIds.length === 0 : t.assigneeIds.includes(assignee))) &&
-        (priority === "all" || t.priority === priority),
+        (priority === "all" || t.priority === priority) &&
+        (!urgent || isUrgent(t)),
     );
-  }, [tasks, search, assignee, priority]);
-  const isFiltering = search.trim() !== "" || assignee !== "all" || priority !== "all";
+  }, [tasks, search, assignee, priority, urgent]);
+  const isFiltering = search.trim() !== "" || assignee !== "all" || priority !== "all" || urgent;
 
   return (
     <div data-wide className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -148,6 +150,14 @@ function TasksPage() {
                 ))}
               </SelectContent>
             </Select>
+            <Button
+              variant="outline"
+              aria-pressed={urgent}
+              onClick={() => setUrgent(!urgent)}
+              className="font-normal max-sm:col-span-2 aria-pressed:border-brand aria-pressed:bg-brand/10 aria-pressed:text-brand"
+            >
+              <AlarmClockIcon /> Sürgős feladatok
+            </Button>
             {isFiltering && (
               <Button
                 variant="ghost"
@@ -156,6 +166,7 @@ function TasksPage() {
                   setSearch("");
                   setAssignee("all");
                   setPriority("all");
+                  if (urgent) void setUrgent(false);
                 }}
               >
                 Szűrők törlése
