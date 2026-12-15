@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Mascot } from "@/components/mascot";
+import { PageHeader } from "@/components/page-header";
 import { TaskBoard } from "@/components/tasks/task-board";
 import { TaskList } from "@/components/tasks/task-list";
 import { TaskDialog } from "@/components/tasks/task-dialog";
@@ -89,30 +90,34 @@ function TasksPage() {
 
   return (
     <div data-wide className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Feladatok</h1>
-        <div className="flex items-center gap-2">
-          <div role="group" aria-label="Nézet" className="flex h-9 items-center gap-0.5 rounded-md border bg-muted/40 p-0.5">
-            {views.map(({ value, label, icon: Icon }) => (
-              <Button
-                key={value}
-                variant="ghost"
-                size="sm"
-                aria-label={label}
-                aria-pressed={view === value}
-                onClick={() => switchView(value)}
-                className="h-full text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
-              >
-                <Icon />
-                <span className="max-sm:hidden">{label}</span>
-              </Button>
-            ))}
-          </div>
-          <Button onClick={() => setCreating("todo")}>
-            <PlusIcon /> Új feladat
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Feladatok"
+        detail={`${tasks.length} feladat`}
+        actions={
+          <>
+            <div role="group" aria-label="Nézet" className="flex h-8 items-center gap-0.5 rounded-md border bg-muted/40 p-0.5">
+              {views.map(({ value, label, icon: Icon }) => (
+                <Button
+                  key={value}
+                  variant="ghost"
+                  size="sm"
+                  aria-label={label}
+                  aria-pressed={view === value}
+                  onClick={() => switchView(value)}
+                  className="h-full text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+                >
+                  <Icon />
+                  <span className="max-sm:hidden">{label}</span>
+                </Button>
+              ))}
+            </div>
+            <Button size="sm" className="max-sm:size-8" onClick={() => setCreating("todo")}>
+              <PlusIcon />
+              <span className="max-sm:sr-only">Új feladat</span>
+            </Button>
+          </>
+        }
+      />
 
       {tasks.length === 0 ? (
         <NoTasks onAdd={() => setCreating("todo")} />

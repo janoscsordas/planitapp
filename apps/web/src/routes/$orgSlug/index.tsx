@@ -3,13 +3,14 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowUpRightIcon, ChevronRightIcon, UserPlusIcon } from "lucide-react";
 import { roleLabel } from "@planit/shared";
 import { useActiveOrg } from "@/lib/org";
-import { manageNav, workspaceNav } from "@/lib/nav";
+import { homeNav, manageNav, workspaceNav } from "@/lib/nav";
 import { today } from "@/lib/dates";
 import { tasksQuery, urgentTasks } from "@/lib/tasks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { PageHeader } from "@/components/page-header";
 import { AssigneeAvatars, DueDateLabel, PriorityLabel } from "@/components/tasks/task-meta";
 import { UserAvatar } from "@/components/user-avatar";
 
@@ -33,13 +34,14 @@ function DashboardPage() {
   const now = new Date();
   return (
     <div className="grid gap-8">
+      <PageHeader title={homeNav.label} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground first-letter:uppercase">{now.toLocaleDateString("hu-HU", { weekday: "long", month: "long", day: "numeric" })}</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+          <h2 className="mt-1 text-3xl font-semibold tracking-tight">
             {/* Full name: Hungarian names start with the family name, so there is no reliable "first name". */}
             {greeting(now.getHours())}, {session.user.name}!
-          </h1>
+          </h2>
         </div>
         {canManage && (
           <Button asChild>
