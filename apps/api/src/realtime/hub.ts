@@ -4,7 +4,7 @@ import { db } from "../db";
 import { member, session } from "../db/schema";
 
 /*
- * Realtime broadcasting over Bun's built-in pub/sub, one topic per organization.
+ * Realtime broadcasting over Bun's built-in pub/sub, one topic per organization and one per member of it.
  * In-memory: with more than one API process, publish() would also have to go through
  * something shared (Redis, Postgres LISTEN/NOTIFY).
  */
@@ -12,6 +12,7 @@ import { member, session } from "../db/schema";
 export interface SocketData {
   sessionId: string;
   organizationId: string;
+  memberId: string;
 }
 type Socket = Bun.ServerWebSocket<SocketData>;
 
@@ -21,6 +22,7 @@ const sockets = new Set<Socket>();
 let server: Bun.Server<SocketData> | undefined;
 
 const topic = (organizationId: string) => `org:${organizationId}`;
+const memberTopic = (memberId: string) => `member:${memberId}`;
 
 export const websocket: Bun.WebSocketHandler<SocketData> = {
   maxPayloadLength: 1024, // clients have nothing to say
@@ -28,6 +30,7 @@ export const websocket: Bun.WebSocketHandler<SocketData> = {
   open(ws) {
     sockets.add(ws);
     ws.subscribe(topic(ws.data.organizationId));
+    ws.subscribe(memberTopic(ws.data.memberId));
   },
   message() {},
   close(ws) {
@@ -48,6 +51,11 @@ export function closeAllSockets() {
 /** Tell everyone in the organization. Call it after the change is committed. */
 export function publish(organizationId: string, event: RealtimeEvent) {
   server?.publish(topic(organizationId), JSON.stringify(event));
+}
+
+/** Tell one member only, in all their tabs. */
+export function publishTo(memberId: string, event: RealtimeEvent) {
+  server?.publish(memberTopic(memberId), JSON.stringify(event));
 }
 
 /**

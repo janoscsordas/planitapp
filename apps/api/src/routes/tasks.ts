@@ -12,6 +12,7 @@ import {
 import { db } from "../db";
 import { member, task, taskAssignee } from "../db/schema";
 import { createOrgRouter } from "../lib/hono";
+import { announce, notifyTaskSaved } from "../lib/notifications";
 import { requireOrg } from "../middleware/auth";
 import { publish } from "../realtime/hub";
 
@@ -119,7 +120,7 @@ export const taskRoutes = createOrgRouter()
     const { assigneeIds, ...input } = c.req.valid("json");
     const organizationId = c.var.organizationId;
 
-    const saved = await db.transaction(async (tx) => {
+    const { saved, notified } = await db.transaction(async (tx) => {
       await lockBoard(tx, organizationId);
       const now = new Date();
       const [row] = await tx
@@ -135,10 +136,12 @@ export const taskRoutes = createOrgRouter()
         })
         .returning();
       await setAssignees(tx, organizationId, row!.id, assigneeIds);
-      return (await withAssignees(tx, [row!]))[0]!;
+      const saved = (await withAssignees(tx, [row!]))[0]!;
+      return { saved, notified: await notifyTaskSaved(tx, { organizationId, actorId: c.var.user.id }, null, saved) };
     });
 
     publish(organizationId, { type: "task.saved", task: saved });
+    announce(notified);
     return c.json({ task: saved }, 201);
   })
 
@@ -146,10 +149,11 @@ export const taskRoutes = createOrgRouter()
     const { assigneeIds, ...input } = c.req.valid("json");
     const organizationId = c.var.organizationId;
 
-    const saved = await db.transaction(async (tx) => {
+    const { saved, notified } = await db.transaction(async (tx) => {
       // Always the board before the row, so that concurrent edits can't deadlock.
       if (input.status) await lockBoard(tx, organizationId);
       const current = await lockTask(tx, organizationId, c.req.param("id"));
+      const before = (await withAssignees(tx, [current]))[0]!;
       const statusChange =
         input.status && input.status !== current.status
           ? { position: await topOfColumn(tx, organizationId, input.status), completedAt: completedAt(current, input.status) }
@@ -160,10 +164,12 @@ export const taskRoutes = createOrgRouter()
         .set({ ...input, ...statusChange, updatedAt: new Date() })
         .where(eq(task.id, current.id))
         .returning();
-      return (await withAssignees(tx, [row!]))[0]!;
+      const saved = (await withAssignees(tx, [row!]))[0]!;
+      return { saved, notified: await notifyTaskSaved(tx, { organizationId, actorId: c.var.user.id }, before, saved) };
     });
 
     publish(organizationId, { type: "task.saved", task: saved });
+    announce(notified);
     return c.json({ task: saved }, 200);
   })
 
@@ -172,7 +178,7 @@ export const taskRoutes = createOrgRouter()
     const { status, beforeId } = c.req.valid("json");
     const organizationId = c.var.organizationId;
 
-    const { saved, spread } = await db.transaction(async (tx) => {
+    const { saved, spread, notified } = await db.transaction(async (tx) => {
       await lockBoard(tx, organizationId);
       const current = await lockTask(tx, organizationId, c.req.param("id"));
       let position = await positionBefore(tx, organizationId, status, current.id, beforeId);
@@ -186,10 +192,13 @@ export const taskRoutes = createOrgRouter()
         .set({ status, position: position!, completedAt: completedAt(current, status), updatedAt: new Date() })
         .where(eq(task.id, current.id))
         .returning();
-      return { saved: (await withAssignees(tx, [row!]))[0]!, spread };
+      const saved = (await withAssignees(tx, [row!]))[0]!;
+      const before = { ...saved, status: current.status }; // nothing else that matters can change here
+      return { saved, spread, notified: await notifyTaskSaved(tx, { organizationId, actorId: c.var.user.id }, before, saved) };
     });
 
     publish(organizationId, spread ? { type: "tasks.changed" } : { type: "task.saved", task: saved });
+    announce(notified);
     return c.json({ task: saved }, 200);
   })
 

@@ -139,6 +139,13 @@ The emoji picker's Hungarian names come with the app (`apps/web/src/lib/emoji.ts
 
 The title in the top bar is set by each page with `<PageHeader>` (`apps/web/src/components/page-header.tsx`).
 
+## Notifications
+
+The bell in the top bar lists what's aimed at the user in the current project: mentions, being assigned, and their tasks (assigned or
+created) being finished, reopened or getting another due date. Nobody is notified of their own actions, and there are no emails.
+They're created in `apps/api/src/lib/notifications.ts`, in the transaction of what they're about, then `announce()` tells the
+members concerned after the commit. Types are in `packages/shared/src/notifications.ts`.
+
 ## Realtime
 
 Each signed-in tab holds one WebSocket to `/api/ws?organizationId=…`, subscribed to that organization.
@@ -146,6 +153,7 @@ It only carries server-to-client events (`packages/shared/src/realtime.ts`); all
 
 To make a feature live: add an event type there, call `publish(organizationId, event)`
 (`apps/api/src/realtime/hub.ts`) after the change is committed, and handle it in `apps/web/src/lib/realtime.ts`.
+`publishTo(memberId, event)` is for what only one member should get.
 
 Sockets are closed when the user signs out, leaves or is removed. Broadcasting is in-memory, so running
 more than one API process would need a shared channel such as Redis or Postgres `LISTEN/NOTIFY`.

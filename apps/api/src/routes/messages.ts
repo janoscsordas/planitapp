@@ -1,6 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { HTTPException } from "hono/http-exception";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
   MESSAGES_PAGE_SIZE,
   editMessageSchema,
@@ -14,8 +14,9 @@ import {
   type Reaction,
 } from "@planit/shared";
 import { db } from "../db";
-import { member, message, messageReaction, messageRead, task, user } from "../db/schema";
+import { member, message, messageReaction, messageRead, notification, task, user } from "../db/schema";
 import { createOrgRouter } from "../lib/hono";
+import { announce, notifyMentioned } from "../lib/notifications";
 import { requireOrg } from "../middleware/auth";
 import { publish } from "../realtime/hub";
 
@@ -67,6 +68,8 @@ async function findReactions(messageIds: string[]): Promise<Map<string, Reaction
   for (const { messageId, ...reaction } of rows) found.set(messageId, [...(found.get(messageId) ?? []), reaction]);
   return found;
 }
+
+const mentionedUsers = (mentions: Mention[]) => mentions.filter((m) => m.type === "user").map((m) => m.id);
 
 async function findMessage(organizationId: string, id: string) {
   const [row] = await db
@@ -122,6 +125,21 @@ export const messageRoutes = createOrgRouter()
       .insert(messageRead)
       .values({ memberId: c.var.memberId, seq })
       .onConflictDoUpdate({ target: messageRead.memberId, set: { seq: sql`greatest(${messageRead.seq}, excluded.seq)` } });
+    // They've seen the messages that mention them, too.
+    const seen = await db
+      .update(notification)
+      .set({ readAt: new Date() })
+      .from(message)
+      .where(
+        and(
+          eq(notification.memberId, c.var.memberId),
+          isNull(notification.readAt),
+          eq(message.id, notification.messageId),
+          lte(message.seq, seq),
+        ),
+      )
+      .returning({ id: notification.id });
+    if (seen.length > 0) announce([c.var.memberId]);
     return c.json({ ok: true }, 200);
   })
 
@@ -129,11 +147,15 @@ export const messageRoutes = createOrgRouter()
     const { id, body } = c.req.valid("json");
     const { organizationId, user } = c.var;
     const author = { id: user.id, name: user.name, image: user.image ?? null };
-    const [row] = await db
-      .insert(message)
-      .values({ id, organizationId, authorId: user.id, body, mentions: await findMentions(organizationId, body) })
-      .onConflictDoNothing({ target: message.id })
-      .returning();
+    const mentions = await findMentions(organizationId, body);
+    const { row, notified } = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(message)
+        .values({ id, organizationId, authorId: user.id, body, mentions })
+        .onConflictDoNothing({ target: message.id })
+        .returning();
+      return { row, notified: row ? await notifyMentioned(tx, { organizationId, actorId: user.id }, id, mentionedUsers(mentions)) : [] };
+    });
     if (!row) {
       // Sent again because the first response got lost.
       const sent = await findMessage(organizationId, id);
@@ -142,6 +164,7 @@ export const messageRoutes = createOrgRouter()
     }
     const saved = toMessage(row, author);
     publish(organizationId, { type: "message.created", message: saved });
+    announce(notified);
     return c.json({ message: saved }, 201);
   })
 
@@ -158,15 +181,21 @@ export const messageRoutes = createOrgRouter()
     const gone = current.mentions.filter(
       (m) => (m.type === "user" ? userIds : taskIds).includes(m.id) && !found.some((f) => f.type === m.type && f.id === m.id),
     );
-    const [row] = await db
-      .update(message)
-      .set({ body, mentions: [...found, ...gone], editedAt: new Date() })
-      .where(eq(message.id, current.id))
-      .returning();
+    const earlier = mentionedUsers(current.mentions);
+    const { row, notified } = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(message)
+        .set({ body, mentions: [...found, ...gone], editedAt: new Date() })
+        .where(eq(message.id, current.id))
+        .returning();
+      const added = mentionedUsers(found).filter((id) => !earlier.includes(id));
+      return { row, notified: row ? await notifyMentioned(tx, { organizationId, actorId: user.id }, row.id, added) : [] };
+    });
     if (!row) throw notFound();
     const reactions = (await findReactions([row.id])).get(row.id);
     const saved = toMessage(row, { id: user.id, name: user.name, image: user.image ?? null }, reactions);
     publish(organizationId, { type: "message.edited", message: saved });
+    announce(notified);
     return c.json({ message: saved }, 200);
   })
 

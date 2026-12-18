@@ -12,6 +12,8 @@ export type RealtimeEvent =
   | { type: "message.deleted"; id: string }
   /** Somebody reacted, changed their reaction or took it back (null). */
   | { type: "message.reacted"; id: string; user: Reaction["user"]; emoji: string | null }
+  /** Only sent to whose they are. */
+  | { type: "notifications.changed" }
   /** Members, invitations or the organization itself changed: refetch it. */
   | { type: "organization.changed" }
   | { type: "invite-links.changed" };

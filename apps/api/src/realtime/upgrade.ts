@@ -23,6 +23,6 @@ export async function upgradeToWebSocket(req: Request, server: Bun.Server<Socket
     .limit(1);
   if (!membership) return new Response("Forbidden", { status: 403 });
 
-  if (server.upgrade(req, { data: { sessionId: result.session.id, organizationId } })) return undefined;
+  if (server.upgrade(req, { data: { sessionId: result.session.id, organizationId, memberId: membership.id } })) return undefined;
   return new Response("Expected a WebSocket request", { status: 426 });
 }

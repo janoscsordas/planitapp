@@ -31,7 +31,8 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         case "task.saved":
           return putTask(queryClient, organizationId, event.task, { insert: true });
         case "task.deleted":
-          return dropTask(queryClient, organizationId, event.id);
+          dropTask(queryClient, organizationId, event.id);
+          return void refetch("notifications");
         case "tasks.changed":
           return void refetch("tasks");
         case "message.created": {
@@ -47,7 +48,10 @@ export function useRealtime(organizationId: string): { offline: boolean } {
           return putReaction(queryClient, organizationId, event);
         case "message.deleted":
           dropMessage(queryClient, organizationId, event.id);
+          void refetch("notifications"); // those about it are gone, too
           return void refetch("unread");
+        case "notifications.changed":
+          return void refetch("notifications");
         case "organization.changed":
           void refetch("organization");
           // It may have been renamed or got a new slug, which the route guard and the switcher take from this list.
@@ -71,6 +75,7 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         void refetch("tasks");
         void refetch("messages");
         void refetch("unread");
+        void refetch("notifications");
         if (connectedBefore) {
           void refetch("organization");
           void refetch("invite-links");

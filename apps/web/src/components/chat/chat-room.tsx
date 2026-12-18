@@ -14,8 +14,14 @@ import { MessageList } from "./message-list";
 /** The messages and the editor line up, and don't get too wide on big screens. */
 const column = "mx-auto w-full max-w-4xl px-4";
 
+interface ChatRoomProps {
+  /** Jumps to the message with this `seq`, loading everything up to it. */
+  showSeq?: number;
+  onShown: () => void;
+}
+
 /** Fills its parent, which has to have a height. */
-export function ChatRoom() {
+export function ChatRoom({ showSeq, onShown }: ChatRoomProps) {
   const { org, session } = useActiveOrg();
   const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = useSuspenseInfiniteQuery(messagesQuery(org.id));
   const { send } = useMessageMutations(org.id);
@@ -36,6 +42,12 @@ export function ChatRoom() {
     if (!isFetching && !isFetchNextPageError) void fetchNextPage();
   }, [isFetching, isFetchNextPageError, fetchNextPage]);
 
+  const oldest = saved[0]?.seq ?? 0;
+  const searching = showSeq !== undefined && oldest > showSeq && hasNextPage;
+  useEffect(() => {
+    if (searching) loadOlder();
+  }, [searching, oldest, loadOlder]);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title="Chat" detail={`${org.members.length} tag`}>
@@ -53,7 +65,7 @@ export function ChatRoom() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <MessageList messages={messages} hasOlder={hasNextPage} loadingOlder={isFetchingNextPage} onLoadOlder={loadOlder} className={column} />
+          <MessageList messages={messages} hasOlder={hasNextPage} loadingOlder={isFetchingNextPage} onLoadOlder={loadOlder} className={column} showSeq={searching ? undefined : showSeq} onShown={onShown} />
         )}
       </div>
       <div className={cn(column, "shrink-0 pt-1 pb-4")}>

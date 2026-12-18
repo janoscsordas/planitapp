@@ -20,6 +20,7 @@ const ESTIMATED_HEIGHT = 40;
 const LOAD_AHEAD = 15;
 /** This close to the end (in pixels) still counts as being there, and new messages are followed. */
 const END_THRESHOLD = 80;
+const HIGHLIGHT_MS = 2500;
 
 const minutesBetween = (a: Message, b: Message) => (new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) / 60_000;
 
@@ -30,14 +31,19 @@ interface MessageListProps {
   loadingOlder: boolean;
   /** Called when getting close to the oldest one, possibly several times. */
   onLoadOlder: () => void;
+  /** Scrolls to the message with this `seq` and highlights it. */
+  showSeq?: number;
+  /** Also called when there's no such message. */
+  onShown: () => void;
   /** For the column the messages are in. */
   className?: string;
 }
 
 /** Starts at the newest message. Only those on the screen (and a few around them) are in the page. */
-export function MessageList({ messages, hasOlder, loadingOlder, onLoadOlder, className }: MessageListProps) {
+export function MessageList({ messages, hasOlder, loadingOlder, onLoadOlder, showSeq, onShown, className }: MessageListProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false); // scrolled to the end
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const virtualizer = useVirtualizer({
@@ -84,6 +90,21 @@ export function MessageList({ messages, hasOlder, loadingOlder, onLoadOlder, cla
     if (sendingId) virtualizer.scrollToEnd();
   }, [sendingId]);
 
+  useEffect(() => {
+    if (!ready || showSeq === undefined) return;
+    const index = messages.findIndex((m) => m.seq === showSeq);
+    if (index !== -1) {
+      virtualizer.scrollToIndex(index, { align: "center" });
+      setHighlighted(messages[index]!.id);
+    }
+    onShown();
+  }, [ready, showSeq, onShown]);
+  useEffect(() => {
+    if (!highlighted) return;
+    const timer = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
+
   const nearStart = ready && (virtualizer.range?.startIndex ?? Infinity) < LOAD_AHEAD;
   useEffect(() => {
     if (nearStart && hasOlder && !loadingOlder) onLoadOlder();
@@ -120,7 +141,7 @@ export function MessageList({ messages, hasOlder, loadingOlder, onLoadOlder, cla
                   key={key}
                   ref={virtualizer.measureElement}
                   data-index={index}
-                  className="absolute inset-x-0 top-0"
+                  className={cn("absolute inset-x-0 top-0 rounded-lg transition-colors duration-700", key === highlighted && "bg-brand/15")}
                   style={{ transform: `translateY(${start}px)` }}
                 >
                   {showTime && (
