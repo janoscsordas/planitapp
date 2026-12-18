@@ -239,7 +239,7 @@ function NoTasks({ onAdd }: { onAdd: () => void }) {
         <EmptyTitle>
           <h2>Még üres a tábla</h2>
         </EmptyTitle>
-        <EmptyDescription>Cetli már keresi az első feladatot. Vedd fel, és jelöld ki, ki a felelőse.</EmptyDescription>
+        <EmptyDescription>Planie már keresi az első feladatot. Vedd fel, és jelöld ki, ki a felelőse.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button onClick={onAdd}>

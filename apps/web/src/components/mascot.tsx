@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-/** Cetli, the lost task card, looking for something with a magnifying glass. Decorative; the animations are in styles.css. */
+/** Planie, the lost task card, looking for something with a magnifying glass. Decorative; the animations are in styles.css. */
 export function Mascot({ mood = "puzzled", className }: { mood?: "puzzled" | "happy"; className?: string }) {
   const id = useId(); // gradient ids are global to the page
   const ink = "oklch(0.25 0.03 165)";
