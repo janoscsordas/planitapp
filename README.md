@@ -132,6 +132,9 @@ in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap c
 Each project has one chat room (`apps/web/src/components/chat`). Mentions are stored in the text as `<@userId>` and
 `<#taskId>`, next to a `mentions` list with the names at the time, so they can still be shown after the person or the task
 is gone (`packages/shared/src/messages.ts`). `message_read` has how far each member has read, for the unread badge.
+Everyone can have one reaction on each message (`message_reaction`).
+The list is virtualized with TanStack Virtual (`message-list.tsx`): only the messages around the screen are in the page, and
+older ones are loaded 50 at a time (`MESSAGES_PAGE_SIZE`) while scrolling up.
 The emoji picker's Hungarian names come with the app (`apps/web/src/lib/emoji.ts`), not from a CDN.
 
 The title in the top bar is set by each page with `<PageHeader>` (`apps/web/src/components/page-header.tsx`).

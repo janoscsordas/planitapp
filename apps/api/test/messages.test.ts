@@ -98,6 +98,37 @@ test("people can only edit their own messages, and admins can delete any", async
   expect((await remove(anna, annas)).status).toBe(200);
 });
 
+test("everyone has one reaction on a message, which arrives live", async () => {
+  const id = (await send(anna, "Kész!")).json.message.id;
+  const ws = (await anna.connect(project))!;
+  const events: RealtimeEvent[] = [];
+  ws.onmessage = (e) => events.push(JSON.parse(e.data));
+  const react = (user: Client, emoji: string, org = project) => user.request("PUT", `/api/messages/${id}/reaction`, { org, body: { emoji } });
+  const unreact = (user: Client, org = project) => user.request("DELETE", `/api/messages/${id}/reaction`, { org });
+  const reactions = async () => (await list(anna)).messages.find((m) => m.id === id)!.reactions.map((r) => [r.user.name, r.emoji]);
+
+  for (const emoji of ["❤️", "👍🏽", "👨‍👩‍👧", "🇭🇺"]) expect((await react(mark, emoji)).status, emoji).toBe(200);
+  for (const text of ["", "x", "1", "❤️❤️", "❤️x"]) expect((await react(mark, text)).status, text).toBe(400);
+  await react(anna, "👍");
+  await react(mark, "😮");
+  expect(await reactions()).toEqual([["anna", "👍"], ["mark", "😮"]]);
+
+  // Editing keeps them.
+  const edited = await anna.request("PATCH", `/api/messages/${id}`, { org: project, body: { body: "Kész." } });
+  expect(edited.json.message.reactions).toHaveLength(2);
+
+  expect((await react(outsider, "👍", ownProject)).status).toBe(404);
+  expect((await unreact(outsider, ownProject)).status).toBe(404);
+  expect((await unreact(mark)).status).toBe(200);
+  expect(await reactions()).toEqual([["anna", "👍"]]);
+
+  await Bun.sleep(50);
+  const live = events.flatMap((e) => (e.type === "message.reacted" ? [[e.id, e.user.name, e.emoji]] : []));
+  expect(live.slice(-3)).toEqual([[id, "anna", "👍"], [id, "mark", "😮"], [id, "mark", null]]);
+  ws.close();
+  expect((await anna.request("DELETE", `/api/messages/${id}`, { org: project })).status).toBe(200);
+});
+
 test("only counts what others said since joining and since last reading", async () => {
   const all = (await list(mark)).messages;
   expect(all[0]!.body).toBe("Mark előtt");

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { REALTIME_REVOKED, type RealtimeEvent } from "@planit/shared";
-import { addMessage, dropMessage, replaceMessage, unreadQuery } from "./messages";
+import { addMessage, dropMessage, putReaction, replaceMessage, unreadQuery } from "./messages";
 import { sessionQuery } from "./session";
 import { dropTask, putTask } from "./tasks";
 
@@ -43,6 +43,8 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         }
         case "message.edited":
           return replaceMessage(queryClient, organizationId, event.message);
+        case "message.reacted":
+          return putReaction(queryClient, organizationId, event);
         case "message.deleted":
           dropMessage(queryClient, organizationId, event.id);
           return void refetch("unread");

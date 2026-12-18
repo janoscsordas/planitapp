@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import { MentionChip } from "./mention-chip";
 import { MessageEditor } from "./message-editor";
+import { ReactionButton, Reactions } from "./reactions";
 
 interface ChatMessageProps {
   message: ChatMessageData;
@@ -21,6 +22,9 @@ interface ChatMessageProps {
   /** The first and the last of those sent by the same person in a row. */
   first: boolean;
   last: boolean;
+  /** Only one is edited at a time, and the list has to know which. */
+  editing: boolean;
+  onEditingChange: (id: string | null) => void;
 }
 
 /** Everyone gets a color of their own, as light or dark as the theme's green. */
@@ -30,10 +34,9 @@ function authorColor(id = "") {
   return `oklch(from var(--brand) l 0.1 ${hash % 360})`;
 }
 
-export const ChatMessage = memo(function ChatMessage({ message, sending, first, last }: ChatMessageProps) {
+export const ChatMessage = memo(function ChatMessage({ message, sending, first, last, editing, onEditingChange }: ChatMessageProps) {
   const { org, session, canManage } = useActiveOrg();
-  const { edit, remove } = useMessageMutations(org.id);
-  const [editing, setEditing] = useState(false);
+  const { edit, react, remove } = useMessageMutations(org.id);
 
   const own = message.author?.id === session.user.id;
   // Members have up-to-date names and pictures.
@@ -43,12 +46,19 @@ export const ChatMessage = memo(function ChatMessage({ message, sending, first, 
   const [isNew] = useState(() => Date.now() - sentAt.getTime() < 5000); // rather than loaded from the past
   const big = isOnlyEmojis(message.body);
 
+  const me = session.user;
+  const myReaction = message.reactions.find((r) => r.user.id === me.id)?.emoji;
+  /** The same one again takes it back. */
+  const toggleReaction = (emoji: string) =>
+    react.mutate({ id: message.id, user: { id: me.id, name: me.name, image: me.image ?? null }, emoji: emoji === myReaction ? null : emoji });
+
   return (
     <Message
       align={own ? "end" : "start"}
       className={cn(
         "transition-opacity",
         sending && "opacity-60",
+        message.reactions.length > 0 && !editing && "mb-4", // they hang below the bubble
         isNew && "motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2",
       )}
       style={{ ["--author" as string]: authorColor(message.author?.id) }}
@@ -66,10 +76,10 @@ export const ChatMessage = memo(function ChatMessage({ message, sending, first, 
           <div data-slot="message-edit" className="w-full max-w-[80%] p-1">
             <MessageEditor
               message={message}
-              onCancel={() => setEditing(false)}
+              onCancel={() => onEditingChange(null)}
               onSubmit={async ({ body }) => {
                 if (body !== message.body) await edit.mutateAsync({ id: message.id, body });
-                setEditing(false);
+                onEditingChange(null);
               }}
             />
           </div>
@@ -92,14 +102,16 @@ export const ChatMessage = memo(function ChatMessage({ message, sending, first, 
                 <MessageText message={message} />
                 {message.editedAt && <span className="ml-2 text-xs opacity-65">(szerkesztve)</span>}
               </BubbleContent>
+              {message.reactions.length > 0 && <Reactions reactions={message.reactions} onRemove={() => myReaction && toggleReaction(myReaction)} />}
             </Bubble>
             {!sending && (
-              <div className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
+              <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 has-data-[state=open]:opacity-100 pointer-coarse:opacity-100">
+                <ReactionButton selected={myReaction} onPick={toggleReaction} className={cn(own && "order-last")} />
                 <time dateTime={message.createdAt} className="px-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
                   {formatTime(message.createdAt)}
                 </time>
                 {own && (
-                  <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Üzenet szerkesztése" onClick={() => setEditing(true)}>
+                  <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Üzenet szerkesztése" onClick={() => onEditingChange(message.id)}>
                     <PencilIcon />
                   </Button>
                 )}

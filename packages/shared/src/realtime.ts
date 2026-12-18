@@ -1,4 +1,4 @@
-import type { Message } from "./messages";
+import type { Message, Reaction } from "./messages";
 import type { Task } from "./tasks";
 
 /** Server-to-client messages on /api/ws. Clients never send anything: all writes go through the HTTP API. */
@@ -10,6 +10,8 @@ export type RealtimeEvent =
   | { type: "message.created"; message: Message }
   | { type: "message.edited"; message: Message }
   | { type: "message.deleted"; id: string }
+  /** Somebody reacted, changed their reaction or took it back (null). */
+  | { type: "message.reacted"; id: string; user: Reaction["user"]; emoji: string | null }
   /** Members, invitations or the organization itself changed: refetch it. */
   | { type: "organization.changed" }
   | { type: "invite-links.changed" };
