@@ -132,9 +132,19 @@ in the web app (`api` from `apps/web/src/lib/api.ts`, built on Hono RPC). Wrap c
 Each project has one chat room (`apps/web/src/components/chat`). Mentions are stored in the text as `<@userId>` and
 `<#taskId>`, next to a `mentions` list with the names at the time, so they can still be shown after the person or the task
 is gone (`packages/shared/src/messages.ts`). `message_read` has how far each member has read, for the unread badge.
+Everyone can have one reaction on each message (`message_reaction`).
+The list is virtualized with TanStack Virtual (`message-list.tsx`): only the messages around the screen are in the page, and
+older ones are loaded 50 at a time (`MESSAGES_PAGE_SIZE`) while scrolling up.
 The emoji picker's Hungarian names come with the app (`apps/web/src/lib/emoji.ts`), not from a CDN.
 
 The title in the top bar is set by each page with `<PageHeader>` (`apps/web/src/components/page-header.tsx`).
+
+## Notifications
+
+The bell in the top bar lists what's aimed at the user in the current project: mentions, being assigned, and their tasks (assigned or
+created) being finished, reopened or getting another due date. Nobody is notified of their own actions, and there are no emails.
+They're created in `apps/api/src/lib/notifications.ts`, in the transaction of what they're about, then `announce()` tells the
+members concerned after the commit. Types are in `packages/shared/src/notifications.ts`.
 
 ## Realtime
 
@@ -143,6 +153,7 @@ It only carries server-to-client events (`packages/shared/src/realtime.ts`); all
 
 To make a feature live: add an event type there, call `publish(organizationId, event)`
 (`apps/api/src/realtime/hub.ts`) after the change is committed, and handle it in `apps/web/src/lib/realtime.ts`.
+`publishTo(memberId, event)` is for what only one member should get.
 
 Sockets are closed when the user signs out, leaves or is removed. Broadcasting is in-memory, so running
 more than one API process would need a shared channel such as Redis or Postgres `LISTEN/NOTIFY`.

@@ -8,7 +8,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { Mention, Message } from "@planit/shared";
+import type { Mention, Message, Reaction } from "@planit/shared";
 import { api, inOrg, unwrap } from "./api";
 import { errorMessage } from "./utils";
 
@@ -59,7 +59,26 @@ export function addMessage(queryClient: QueryClient, organizationId: string, mes
 
 export function replaceMessage(queryClient: QueryClient, organizationId: string, message: Message) {
   updatePages(queryClient, organizationId, (messages) =>
-    messages.map((m) => (m.id === message.id && (m.editedAt ?? "") <= (message.editedAt ?? "") ? message : m)),
+    messages.map((m) =>
+      m.id === message.id && (m.editedAt ?? "") <= (message.editedAt ?? "")
+        ? { ...message, reactions: m.reactions } // those have events of their own, which may have come since
+        : m,
+    ),
+  );
+}
+
+/** Null takes back their reaction. */
+export function putReaction(
+  queryClient: QueryClient,
+  organizationId: string,
+  { id, user, emoji }: { id: string; user: Reaction["user"]; emoji: string | null },
+) {
+  updatePages(queryClient, organizationId, (messages) =>
+    messages.map((m) => {
+      if (m.id !== id) return m;
+      const others = m.reactions.filter((r) => r.user.id !== user.id);
+      return { ...m, reactions: emoji ? [...others, { user, emoji }] : others };
+    }),
   );
 }
 
@@ -95,6 +114,20 @@ export function useMessageMutations(organizationId: string) {
         (await unwrap(api.messages[":id"].$patch({ param: { id }, json: { body } }, org))).message,
       onSuccess: (message) => replaceMessage(queryClient, organizationId, message),
       onError: (error) => toast.error(errorMessage(error, "Nem sikerült módosítani az üzenetet")),
+    }),
+
+    react: useMutation({
+      scope: { id: `react-${organizationId}` }, // one at a time, so the last one wins
+      mutationFn: ({ id, emoji }: { id: string; user: Reaction["user"]; emoji: string | null }) =>
+        emoji
+          ? unwrap(api.messages[":id"].reaction.$put({ param: { id }, json: { emoji } }, org))
+          : unwrap(api.messages[":id"].reaction.$delete({ param: { id } }, org)),
+      onMutate: (reaction) => putReaction(queryClient, organizationId, reaction),
+      onSuccess: (_, reaction) => putReaction(queryClient, organizationId, reaction),
+      onError: (error) => {
+        toast.error(errorMessage(error, "Nem sikerült menteni a reakciót"));
+        void queryClient.invalidateQueries({ queryKey: messagesKey(organizationId) });
+      },
     }),
 
     remove: useMutation({

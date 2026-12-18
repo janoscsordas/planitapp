@@ -1,26 +1,34 @@
 import { zValidator } from "@hono/zod-validator";
 import { HTTPException } from "hono/http-exception";
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
   MESSAGES_PAGE_SIZE,
   editMessageSchema,
   listMessagesSchema,
   mentionedIds,
+  reactSchema,
   readMessagesSchema,
   sendMessageSchema,
   type Mention,
   type Message,
+  type Reaction,
 } from "@planit/shared";
 import { db } from "../db";
-import { member, message, messageRead, task, user } from "../db/schema";
+import { member, message, messageReaction, messageRead, notification, task, user } from "../db/schema";
 import { createOrgRouter } from "../lib/hono";
+import { announce, notifyMentioned } from "../lib/notifications";
 import { requireOrg } from "../middleware/auth";
 import { publish } from "../realtime/hub";
 
 const notFound = () => new HTTPException(404, { message: "Ez az üzenet már nem létezik" });
 
-const toMessage = ({ organizationId: _, authorId: __, ...row }: typeof message.$inferSelect, author: Message["author"]): Message => ({
+const toMessage = (
+  { organizationId: _, authorId: __, ...row }: typeof message.$inferSelect,
+  author: Message["author"],
+  reactions: Reaction[] = [],
+): Message => ({
   ...row,
+  reactions,
   author: author && { id: author.id, name: author.name, image: author.image ?? null },
   createdAt: row.createdAt.toISOString(),
   editedAt: row.editedAt?.toISOString() ?? null,
@@ -47,6 +55,22 @@ async function findMentions(organizationId: string, body: string): Promise<Menti
   return [...users.map((u) => ({ type: "user" as const, ...u })), ...tasks.map((t) => ({ type: "task" as const, ...t }))];
 }
 
+/** By message id. Those without any are left out. */
+async function findReactions(messageIds: string[]): Promise<Map<string, Reaction[]>> {
+  const found = new Map<string, Reaction[]>();
+  if (messageIds.length === 0) return found;
+  const rows = await db
+    .select({ messageId: messageReaction.messageId, emoji: messageReaction.emoji, user: { id: user.id, name: user.name, image: user.image } })
+    .from(messageReaction)
+    .innerJoin(user, eq(user.id, messageReaction.userId))
+    .where(inArray(messageReaction.messageId, messageIds))
+    .orderBy(asc(messageReaction.createdAt), asc(messageReaction.userId));
+  for (const { messageId, ...reaction } of rows) found.set(messageId, [...(found.get(messageId) ?? []), reaction]);
+  return found;
+}
+
+const mentionedUsers = (mentions: Mention[]) => mentions.filter((m) => m.type === "user").map((m) => m.id);
+
 async function findMessage(organizationId: string, id: string) {
   const [row] = await db
     .select()
@@ -69,8 +93,9 @@ export const messageRoutes = createOrgRouter()
       .orderBy(desc(message.seq))
       .limit(MESSAGES_PAGE_SIZE + 1);
     const page = rows.slice(0, MESSAGES_PAGE_SIZE);
+    const reactions = await findReactions(page.map((row) => row.message.id));
     return c.json({
-      messages: page.map((row) => toMessage(row.message, row.author)).reverse(),
+      messages: page.map((row) => toMessage(row.message, row.author, reactions.get(row.message.id))).reverse(),
       next: rows.length > page.length ? page.at(-1)!.message.seq : null,
     });
   })
@@ -100,6 +125,21 @@ export const messageRoutes = createOrgRouter()
       .insert(messageRead)
       .values({ memberId: c.var.memberId, seq })
       .onConflictDoUpdate({ target: messageRead.memberId, set: { seq: sql`greatest(${messageRead.seq}, excluded.seq)` } });
+    // They've seen the messages that mention them, too.
+    const seen = await db
+      .update(notification)
+      .set({ readAt: new Date() })
+      .from(message)
+      .where(
+        and(
+          eq(notification.memberId, c.var.memberId),
+          isNull(notification.readAt),
+          eq(message.id, notification.messageId),
+          lte(message.seq, seq),
+        ),
+      )
+      .returning({ id: notification.id });
+    if (seen.length > 0) announce([c.var.memberId]);
     return c.json({ ok: true }, 200);
   })
 
@@ -107,19 +147,24 @@ export const messageRoutes = createOrgRouter()
     const { id, body } = c.req.valid("json");
     const { organizationId, user } = c.var;
     const author = { id: user.id, name: user.name, image: user.image ?? null };
-    const [row] = await db
-      .insert(message)
-      .values({ id, organizationId, authorId: user.id, body, mentions: await findMentions(organizationId, body) })
-      .onConflictDoNothing({ target: message.id })
-      .returning();
+    const mentions = await findMentions(organizationId, body);
+    const { row, notified } = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(message)
+        .values({ id, organizationId, authorId: user.id, body, mentions })
+        .onConflictDoNothing({ target: message.id })
+        .returning();
+      return { row, notified: row ? await notifyMentioned(tx, { organizationId, actorId: user.id }, id, mentionedUsers(mentions)) : [] };
+    });
     if (!row) {
       // Sent again because the first response got lost.
       const sent = await findMessage(organizationId, id);
       if (sent?.authorId !== user.id) throw new HTTPException(409, { message: "Nem sikerült elküldeni az üzenetet" });
-      return c.json({ message: toMessage(sent, author) }, 200);
+      return c.json({ message: toMessage(sent, author, (await findReactions([id])).get(id)) }, 200);
     }
     const saved = toMessage(row, author);
     publish(organizationId, { type: "message.created", message: saved });
+    announce(notified);
     return c.json({ message: saved }, 201);
   })
 
@@ -136,15 +181,58 @@ export const messageRoutes = createOrgRouter()
     const gone = current.mentions.filter(
       (m) => (m.type === "user" ? userIds : taskIds).includes(m.id) && !found.some((f) => f.type === m.type && f.id === m.id),
     );
-    const [row] = await db
-      .update(message)
-      .set({ body, mentions: [...found, ...gone], editedAt: new Date() })
-      .where(eq(message.id, current.id))
-      .returning();
+    const earlier = mentionedUsers(current.mentions);
+    const { row, notified } = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(message)
+        .set({ body, mentions: [...found, ...gone], editedAt: new Date() })
+        .where(eq(message.id, current.id))
+        .returning();
+      const added = mentionedUsers(found).filter((id) => !earlier.includes(id));
+      return { row, notified: row ? await notifyMentioned(tx, { organizationId, actorId: user.id }, row.id, added) : [] };
+    });
     if (!row) throw notFound();
-    const saved = toMessage(row, { id: user.id, name: user.name, image: user.image ?? null });
+    const reactions = (await findReactions([row.id])).get(row.id);
+    const saved = toMessage(row, { id: user.id, name: user.name, image: user.image ?? null }, reactions);
     publish(organizationId, { type: "message.edited", message: saved });
+    announce(notified);
     return c.json({ message: saved }, 200);
+  })
+
+  /** Reacting again replaces the previous one. */
+  .put("/:id/reaction", zValidator("json", reactSchema), async (c) => {
+    const { emoji } = c.req.valid("json");
+    const { organizationId, user } = c.var;
+    const id = c.req.param("id");
+    await db.transaction(async (tx) => {
+      // Locked, so it can't be deleted before the reaction is saved.
+      const [found] = await tx
+        .select({ id: message.id })
+        .from(message)
+        .where(and(eq(message.id, id), eq(message.organizationId, organizationId)))
+        .for("key share");
+      if (!found) throw notFound();
+      await tx
+        .insert(messageReaction)
+        .values({ messageId: id, userId: user.id, emoji })
+        .onConflictDoUpdate({ target: [messageReaction.messageId, messageReaction.userId], set: { emoji, createdAt: sql`now()` } });
+    });
+    publish(organizationId, { type: "message.reacted", id, user: { id: user.id, name: user.name, image: user.image ?? null }, emoji });
+    return c.json({ ok: true }, 200);
+  })
+
+  .delete("/:id/reaction", async (c) => {
+    const { organizationId, user } = c.var;
+    const current = await findMessage(organizationId, c.req.param("id"));
+    if (!current) throw notFound();
+    await db.delete(messageReaction).where(and(eq(messageReaction.messageId, current.id), eq(messageReaction.userId, user.id)));
+    publish(organizationId, {
+      type: "message.reacted",
+      id: current.id,
+      user: { id: user.id, name: user.name, image: user.image ?? null },
+      emoji: null,
+    });
+    return c.json({ ok: true }, 200);
   })
 
   .delete("/:id", async (c) => {

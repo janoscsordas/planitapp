@@ -18,6 +18,7 @@ import {
 import { SidebarInset, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/app-sidebar";
+import { NotificationBell } from "@/components/notification-bell";
 import { PageHeaderSlot } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserAvatar } from "@/components/user-avatar";
@@ -81,7 +82,8 @@ function AppLayout() {
                 <WifiOffIcon /> Újracsatlakozás…
               </Badge>
             )}
-            <div className="ml-auto">
+            <div className="ml-auto flex items-center gap-1">
+              <NotificationBell />
               <ThemeToggle />
             </div>
           </header>

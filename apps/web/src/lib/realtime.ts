@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { REALTIME_REVOKED, type RealtimeEvent } from "@planit/shared";
-import { addMessage, dropMessage, replaceMessage, unreadQuery } from "./messages";
+import { addMessage, dropMessage, putReaction, replaceMessage, unreadQuery } from "./messages";
 import { sessionQuery } from "./session";
 import { dropTask, putTask } from "./tasks";
 
@@ -31,7 +31,8 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         case "task.saved":
           return putTask(queryClient, organizationId, event.task, { insert: true });
         case "task.deleted":
-          return dropTask(queryClient, organizationId, event.id);
+          dropTask(queryClient, organizationId, event.id);
+          return void refetch("notifications");
         case "tasks.changed":
           return void refetch("tasks");
         case "message.created": {
@@ -43,9 +44,14 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         }
         case "message.edited":
           return replaceMessage(queryClient, organizationId, event.message);
+        case "message.reacted":
+          return putReaction(queryClient, organizationId, event);
         case "message.deleted":
           dropMessage(queryClient, organizationId, event.id);
+          void refetch("notifications"); // those about it are gone, too
           return void refetch("unread");
+        case "notifications.changed":
+          return void refetch("notifications");
         case "organization.changed":
           void refetch("organization");
           // It may have been renamed or got a new slug, which the route guard and the switcher take from this list.
@@ -69,6 +75,7 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         void refetch("tasks");
         void refetch("messages");
         void refetch("unread");
+        void refetch("notifications");
         if (connectedBefore) {
           void refetch("organization");
           void refetch("invite-links");

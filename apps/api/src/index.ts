@@ -12,6 +12,7 @@ import { uploadRoutes } from "./routes/uploads";
 import { inviteLinkRoutes } from "./routes/invite-links";
 import { joinRoutes } from "./routes/join";
 import { messageRoutes } from "./routes/messages";
+import { notificationRoutes } from "./routes/notifications";
 import { taskRoutes } from "./routes/tasks";
 import { closeAllSockets, startRealtime, websocket, type SocketData } from "./realtime/hub";
 import { upgradeToWebSocket } from "./realtime/upgrade";
@@ -39,7 +40,8 @@ export const routes = app
   .route("/invite-links", inviteLinkRoutes)
   .route("/join", joinRoutes)
   .route("/tasks", taskRoutes)
-  .route("/messages", messageRoutes);
+  .route("/messages", messageRoutes)
+  .route("/notifications", notificationRoutes);
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);

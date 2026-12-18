@@ -30,20 +30,24 @@ export function EmojiButton({ onPick, onClose }: EmojiButtonProps) {
           onClose();
         }}
       >
-        <EmojiPicker
-          className="h-80"
-          locale="hu"
-          resolveEmojiData={loadEmojis}
-          onEmojiSelect={({ emoji }) => {
+        <AllEmojis
+          onPick={(emoji) => {
             onPick(emoji);
             setOpen(false);
           }}
-        >
-          <EmojiPickerSearch placeholder="Keresés…" aria-label="Emoji keresése" />
-          <EmojiPickerContent />
-          <EmojiPickerFooter />
-        </EmojiPicker>
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The searchable list of every emoji. */
+export function AllEmojis({ onPick, autoFocus }: { onPick: (emoji: string) => void; autoFocus?: boolean }) {
+  return (
+    <EmojiPicker className="h-80" locale="hu" resolveEmojiData={loadEmojis} onEmojiSelect={({ emoji }) => onPick(emoji)}>
+      <EmojiPickerSearch placeholder="Keresés…" aria-label="Emoji keresése" autoFocus={autoFocus} />
+      <EmojiPickerContent />
+      <EmojiPickerFooter />
+    </EmojiPicker>
   );
 }
