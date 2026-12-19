@@ -24,6 +24,8 @@ export interface Message {
   id: string;
   /** Ascending, in the order of sending. */
   seq: number;
+  /** The hibajegy whose thread it's in, or null for the project's chat room. */
+  issueId: string | null;
   /** Null when the account was deleted. */
   author: { id: string; name: string; image: string | null } | null;
   /** Plain text with mentions as `<@userId>` and `<#taskId>`. Only those listed in `mentions` count, the rest is text. */
@@ -66,12 +68,16 @@ export function splitMentions({ body, mentions }: Pick<Message, "body" | "mentio
 const body = z.string().trim().min(1, "Írj be egy üzenetet").max(MESSAGE_MAX_LENGTH, "Az üzenet túl hosszú");
 
 /** The client picks the id, so sending the same message again can't duplicate it. */
-export const sendMessageSchema = z.object({ id: z.uuid(), body });
+export const sendMessageSchema = z.object({ id: z.uuid(), body, issueId: z.string().max(64).optional() });
 export const editMessageSchema = z.object({ body });
 export const reactSchema = z.object({
   // Not a regex literal: browsers without the `v` flag couldn't even load this file. Only the API validates with it.
   emoji: z.string().max(64).refine((text) => new RegExp("^\\p{RGI_Emoji}$", "v").test(text), "Ez nem egy emoji"),
 });
 /** `before` is the `seq` of the oldest message already loaded. */
-export const listMessagesSchema = z.object({ before: z.coerce.number().int().positive().optional() });
+export const listMessagesSchema = z.object({
+  before: z.coerce.number().int().positive().optional(),
+  /** A hibajegy's thread instead of the chat room. */
+  issueId: z.string().max(64).optional(),
+});
 export const readMessagesSchema = z.object({ seq: z.number().int().nonnegative() });

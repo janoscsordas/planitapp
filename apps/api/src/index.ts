@@ -14,6 +14,7 @@ import { joinRoutes } from "./routes/join";
 import { messageRoutes } from "./routes/messages";
 import { notificationRoutes } from "./routes/notifications";
 import { taskRoutes } from "./routes/tasks";
+import { issueRoutes } from "./routes/issues";
 import { closeAllSockets, startRealtime, websocket, type SocketData } from "./realtime/hub";
 import { upgradeToWebSocket } from "./realtime/upgrade";
 
@@ -40,6 +41,7 @@ export const routes = app
   .route("/invite-links", inviteLinkRoutes)
   .route("/join", joinRoutes)
   .route("/tasks", taskRoutes)
+  .route("/issues", issueRoutes)
   .route("/messages", messageRoutes)
   .route("/notifications", notificationRoutes);
 

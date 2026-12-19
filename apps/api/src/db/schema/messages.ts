@@ -1,8 +1,9 @@
 import type { Mention } from "@planit/shared";
 import { bigint, index, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import { member, organization, user } from "./auth";
+import { issue } from "./issues";
 
-/** The project's chat room. */
+/** The project's chat room, and the threads of its hibajegyek. */
 export const message = pgTable(
   "message",
   {
@@ -12,13 +13,15 @@ export const message = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    /** Null in the chat room. */
+    issueId: text("issue_id").references(() => issue.id, { onDelete: "cascade" }),
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     body: text("body").notNull(),
     mentions: jsonb("mentions").$type<Mention[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     editedAt: timestamp("edited_at", { withTimezone: true }),
   },
-  (t) => [index("message_organization_id_seq_idx").on(t.organizationId, t.seq)],
+  (t) => [index("message_organization_id_seq_idx").on(t.organizationId, t.seq), index("message_issue_id_seq_idx").on(t.issueId, t.seq)],
 );
 
 /** One per person on each message. */

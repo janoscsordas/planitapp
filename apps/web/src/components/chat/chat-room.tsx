@@ -35,7 +35,7 @@ export function ChatRoom({ showSeq, onShown }: ChatRoomProps) {
     ...saved,
     ...sending
       .filter((draft) => !saved.some((m) => m.id === draft.id)) // may have arrived over the WebSocket already
-      .map((draft) => ({ ...draft, seq: Infinity, author: { id, name, image: image ?? null }, reactions: [], editedAt: null })),
+      .map((draft) => ({ ...draft, seq: Infinity, issueId: null, author: { id, name, image: image ?? null }, reactions: [], editedAt: null })),
   ];
 
   const loadOlder = useCallback(() => {
