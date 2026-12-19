@@ -118,3 +118,27 @@ test("people can only read and mark their own", async () => {
   await readAll(mark);
   expect((await inbox(mark)).unread).toBe(0);
 });
+
+test("people can delete their own, one at a time or all those read", async () => {
+  await readAll(mark);
+  await createTask(anna, "Három", ["mark"]);
+  await createTask(anna, "Négy", ["mark"]);
+  const before = (await inbox(mark)).notifications;
+  const [newest] = before as [NotificationItem];
+  const remove = (user: Client, id: string) => user.request("DELETE", `/api/notifications/${id}`, { org: project });
+
+  // Someone else's: nothing happens.
+  expect((await remove(eszter, newest.id)).status).toBe(200);
+  expect((await inbox(mark)).notifications).toHaveLength(before.length);
+
+  // An unread one can be dismissed, and the count follows.
+  expect((await remove(mark, newest.id)).status).toBe(200);
+  const after = await inbox(mark);
+  expect(after.notifications.map((n) => n.id)).not.toContain(newest.id);
+  expect(after.unread).toBe(1);
+
+  // Clearing the read ones keeps the unread one.
+  expect((await mark.request("DELETE", "/api/notifications/read", { org: project })).status).toBe(200);
+  expect(await unread(mark)).toEqual(["anna assigned Három"]);
+  expect((await inbox(mark)).notifications).toHaveLength(1);
+});

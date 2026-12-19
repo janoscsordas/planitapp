@@ -1,7 +1,13 @@
+import { Suspense, lazy, useState } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
-import { AccountSettingsDialog, isSettingsSection, type SettingsSection } from "@/components/account/account-settings-dialog";
+import { isSettingsSection, type SettingsSection } from "@/components/account/settings-sections";
 import { NotFound } from "@/components/not-found";
+
+// Most visits never open it, and it brings the image cropper, tabs, selects and sliders with it.
+const AccountSettingsDialog = lazy(() =>
+  import("@/components/account/account-settings-dialog").then((m) => ({ default: m.AccountSettingsDialog })),
+);
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   /** `settings` opens that section of the account settings dialog on top of any page. */
@@ -13,10 +19,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootLayout() {
   const { settings } = Route.useSearch();
+  // Stays mounted once opened, so it can animate closed.
+  const [wanted, setWanted] = useState(false);
+  if (settings && !wanted) setWanted(true);
   return (
     <>
       <Outlet />
-      <AccountSettingsDialog section={settings} />
+      {wanted && (
+        <Suspense fallback={null}>
+          <AccountSettingsDialog section={settings} />
+        </Suspense>
+      )}
     </>
   );
 }

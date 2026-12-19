@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { NOTIFICATIONS_LIMIT, readNotificationsSchema, splitMentions, type Message, type NotificationItem } from "@planit/shared";
 import { db } from "../db";
 import { issue, message, notification, task, user } from "../db/schema";
@@ -63,5 +63,27 @@ export const notificationRoutes = createOrgRouter()
       .where(and(eq(notification.memberId, memberId), isNull(notification.readAt), id ? eq(notification.id, id) : undefined))
       .returning({ id: notification.id });
     if (read.length > 0) announce([memberId]); // their other tabs
+    return c.json({ ok: true }, 200);
+  })
+
+  /** Clears those already read. Registered before `/:id`, which would otherwise take it. */
+  .delete("/read", async (c) => {
+    const { memberId } = c.var;
+    const deleted = await db
+      .delete(notification)
+      .where(and(eq(notification.memberId, memberId), isNotNull(notification.readAt)))
+      .returning({ id: notification.id });
+    if (deleted.length > 0) announce([memberId]);
+    return c.json({ ok: true }, 200);
+  })
+
+  /** Dismisses one, read or not. */
+  .delete("/:id", async (c) => {
+    const { memberId } = c.var;
+    const deleted = await db
+      .delete(notification)
+      .where(and(eq(notification.memberId, memberId), eq(notification.id, c.req.param("id"))))
+      .returning({ id: notification.id });
+    if (deleted.length > 0) announce([memberId]);
     return c.json({ ok: true }, 200);
   });

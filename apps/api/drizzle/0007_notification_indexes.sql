@@ -1,0 +1,2 @@
+CREATE INDEX "notification_member_id_unread_idx" ON "notification" USING btree ("member_id") WHERE "notification"."read_at" is null;--> statement-breakpoint
+CREATE INDEX "notification_actor_id_idx" ON "notification" USING btree ("actor_id");

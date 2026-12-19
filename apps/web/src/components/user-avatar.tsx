@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, unwrap } from "@/lib/api";
 import { cn, errorMessage } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { AvatarCropDialog } from "@/components/account/avatar-crop-dialog";
 import { LoadingButton } from "@/components/loading-button";
+
+// The cropper library is only needed once a picture has been picked; avatars are shown everywhere.
+const AvatarCropDialog = lazy(() => import("@/components/account/avatar-crop-dialog").then((m) => ({ default: m.AvatarCropDialog })));
 
 const sizes = { sm: "size-8 text-xs", md: "size-10 text-sm", lg: "size-20 text-xl" } as const;
 
@@ -93,16 +95,18 @@ export function AvatarPicker({ name, image, onChange }: { name: string; image: s
         }}
       />
       {source && (
-        <AvatarCropDialog
-          file={source.file}
-          url={source.url}
-          onClose={closeCropper}
-          onUnreadable={() => {
-            closeCropper();
-            setError("Ezt a fájlt nem tudjuk képként megnyitni");
-          }}
-          onSave={upload}
-        />
+        <Suspense fallback={null}>
+          <AvatarCropDialog
+            file={source.file}
+            url={source.url}
+            onClose={closeCropper}
+            onUnreadable={() => {
+              closeCropper();
+              setError("Ezt a fájlt nem tudjuk képként megnyitni");
+            }}
+            onSave={upload}
+          />
+        </Suspense>
       )}
     </div>
   );

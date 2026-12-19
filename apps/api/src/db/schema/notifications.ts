@@ -1,4 +1,5 @@
 import { NOTIFICATION_TYPES } from "@planit/shared";
+import { isNull } from "drizzle-orm";
 import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { member, user } from "./auth";
 import { message } from "./messages";
@@ -24,5 +25,9 @@ export const notification = pgTable(
     index("notification_member_id_created_at_idx").on(t.memberId, t.createdAt),
     index("notification_message_id_idx").on(t.messageId),
     index("notification_task_id_idx").on(t.taskId),
+    // For the unread count in the bell, which every page shows.
+    index("notification_member_id_unread_idx").on(t.memberId).where(isNull(t.readAt)),
+    // Deleting an account sets this to null in every notification they caused.
+    index("notification_actor_id_idx").on(t.actorId),
   ],
 );
