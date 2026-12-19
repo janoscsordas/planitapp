@@ -103,9 +103,11 @@ function AppLayout() {
 /** The same page of another organization. Drops the search params, which can point to things of the current one. */
 function useOpenSlug() {
   const navigate = useNavigate();
-  const page = useMatches({ select: (matches) => matches.at(-1)!.fullPath }) as "/$orgSlug"; // or a page below it
+  const page = useMatches({ select: (matches) => matches.at(-1)!.fullPath }) as string;
+  // A hibajegy belongs to the current organization: the other one's list instead.
+  const to = (page.includes("$issueId") ? "/$orgSlug/issues" : page) as "/$orgSlug"; // or a page below it
   return (orgSlug: string, options?: { replace?: boolean; search?: true }) =>
-    navigate({ to: page, params: { orgSlug }, search: {}, ...options });
+    navigate({ to, params: { orgSlug }, search: {}, ...options });
 }
 
 /** Keeps the URL right when somebody changes the organization's slug while it's open. */

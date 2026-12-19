@@ -20,10 +20,11 @@ const icons = {
 } satisfies Record<NotificationType, unknown>;
 
 /** What they did, after their name. */
-function describe({ type, task }: NotificationItem): string {
+function describe(item: NotificationItem): string {
+  const { type, task } = item;
   switch (type) {
     case "mention":
-      return "megemlített a chatben";
+      return item.message?.issue ? `megemlített a #${item.message.issue.number} hibajegyben` : "megemlített a chatben";
     case "assigned":
       return "hozzád rendelt egy feladatot";
     case "completed":
@@ -130,7 +131,17 @@ function Item({ item, orgSlug, onOpen }: { item: NotificationItem; orgSlug: stri
       )}
     </>
   );
-  return item.message ? (
+  return item.message?.issue ? (
+    <Link
+      to="/$orgSlug/issues/$issueId"
+      params={{ orgSlug, issueId: item.message.issue.id }}
+      search={{ message: item.message.seq }}
+      className={className}
+      onClick={onOpen}
+    >
+      {content}
+    </Link>
+  ) : item.message ? (
     <Link to="/$orgSlug/chat" params={{ orgSlug }} search={{ message: item.message.seq }} className={className} onClick={onOpen}>
       {content}
     </Link>

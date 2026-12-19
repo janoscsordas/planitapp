@@ -44,6 +44,40 @@ const ORGANIZATION_PATHS = new Set([
   "/organization/reject-invitation",
 ]);
 
+/**
+ * The organizations an auth action that succeeded has changed. Taken from what the action itself worked on,
+ * never only from the request: the body can name any organization, also on endpoints that don't use it.
+ */
+async function changedOrganizations(
+  path: string,
+  body: { organizationId?: unknown } | undefined,
+  returned: unknown,
+  session: { user: { id: string }; session: { activeOrganizationId?: string | null } } | null,
+): Promise<string[]> {
+  const result = returned as { organizationId?: unknown; invitation?: { organizationId?: unknown } } | null;
+  switch (path) {
+    // Their name and picture show in every organization they're in.
+    case "/update-user": {
+      if (!session) return [];
+      const rows = await db
+        .select({ id: schema.member.organizationId })
+        .from(schema.member)
+        .where(eq(schema.member.userId, session.user.id));
+      return rows.map((r) => r.id);
+    }
+    case "/organization/accept-invitation":
+    case "/organization/reject-invitation":
+      return typeof result?.invitation?.organizationId === "string" ? [result.invitation.organizationId] : [];
+    case "/organization/cancel-invitation":
+      return typeof result?.organizationId === "string" ? [result.organizationId] : [];
+    // These act on the organization in the body, or else the active one, after checking the user's role in it.
+    default: {
+      const organizationId = body?.organizationId ?? session?.session.activeOrganizationId;
+      return typeof organizationId === "string" ? [organizationId] : [];
+    }
+  }
+}
+
 const appUrl = (path: string) => new URL(path, env.APP_URL).toString();
 
 /** Only organizations they own count: being a member of other teams doesn't use up the limit. */
@@ -221,10 +255,9 @@ export const auth = betterAuth({
       const returned: unknown = ctx.context.returned;
       if (returned instanceof Error) return;
       if (ORGANIZATION_PATHS.has(ctx.path)) {
-        const session = await getSessionFromCtx(ctx);
-        const invited = (returned as { invitation?: { organizationId?: string } } | null)?.invitation?.organizationId;
-        const organizationId = invited ?? ctx.body?.organizationId ?? session?.session.activeOrganizationId;
-        if (organizationId) publish(organizationId, { type: "organization.changed" });
+        for (const organizationId of await changedOrganizations(ctx.path, ctx.body, returned, await getSessionFromCtx(ctx))) {
+          publish(organizationId, { type: "organization.changed" });
+        }
       }
       if (REVOKING_PATHS.has(ctx.path)) await revalidateSockets();
     }),

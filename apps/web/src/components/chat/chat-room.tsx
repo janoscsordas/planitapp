@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useQuery, useQueryClient, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import type { Message } from "@planit/shared";
-import { markRead, messagesQuery, unreadQuery, useMessageMutations, useSendingMessages } from "@/lib/messages";
+import { markRead, messagesQuery, unreadQuery, useMessageMutations, useSendingMessages, type Room } from "@/lib/messages";
 import { useActiveOrg } from "@/lib/org";
 import { cn } from "@/lib/utils";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -22,20 +22,56 @@ interface ChatRoomProps {
 
 /** Fills its parent, which has to have a height. */
 export function ChatRoom({ showSeq, onShown }: ChatRoomProps) {
+  const { org } = useActiveOrg();
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader title="Chat" detail={`${org.members.length} tag`}>
+        <AssigneeAvatars label="Tagok" members={org.members} />
+      </PageHeader>
+      <MessageThread
+        room={null}
+        showSeq={showSeq}
+        onShown={onShown}
+        onNewest={useMarkRead}
+        empty={
+          <>
+            <EmptyTitle>
+              <h2>Még csend van</h2>
+            </EmptyTitle>
+            <EmptyDescription>Köszönj be a csapatnak! A @ jellel embereket, a # jellel feladatokat említhetsz meg.</EmptyDescription>
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+interface MessageThreadProps extends ChatRoomProps {
+  room: Room;
+  /** Title and description for when there are no messages yet. */
+  empty: ReactNode;
+  /** Instead of the editor, e.g. when nothing more can be said. */
+  footer?: ReactNode;
+  /** A hook, called with the `seq` of the newest message. */
+  onNewest?: (seq: number | undefined) => void;
+}
+
+/** The messages of the chat room or of a hibajegy, and the editor. Fills its parent, which has to be a flex column with a height. */
+export function MessageThread({ room, showSeq, onShown, empty, footer, onNewest }: MessageThreadProps) {
   const { org, session } = useActiveOrg();
-  const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = useSuspenseInfiniteQuery(messagesQuery(org.id));
-  const { send } = useMessageMutations(org.id);
-  const sending = useSendingMessages(org.id);
+  const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = useSuspenseInfiniteQuery(messagesQuery(org.id, room));
+  const { send } = useMessageMutations(org.id, room);
+  const sending = useSendingMessages(org.id, room);
 
   const saved = useMemo(() => data.pages.toReversed().flatMap((page) => page.messages), [data]);
-  useMarkRead(saved.at(-1)?.seq);
+  onNewest?.(saved.at(-1)?.seq);
 
   const { id, name, image } = session.user;
   const messages: Message[] = [
     ...saved,
     ...sending
       .filter((draft) => !saved.some((m) => m.id === draft.id)) // may have arrived over the WebSocket already
-      .map((draft) => ({ ...draft, seq: Infinity, author: { id, name, image: image ?? null }, reactions: [], editedAt: null })),
+      .map((draft) => ({ ...draft, seq: Infinity, issueId: room, author: { id, name, image: image ?? null }, reactions: [], editedAt: null })),
   ];
 
   const loadOlder = useCallback(() => {
@@ -49,19 +85,13 @@ export function ChatRoom({ showSeq, onShown }: ChatRoomProps) {
   }, [searching, oldest, loadOlder]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title="Chat" detail={`${org.members.length} tag`}>
-        <AssigneeAvatars label="Tagok" members={org.members} />
-      </PageHeader>
+    <>
       <div className="flex min-h-0 flex-1 flex-col">
         {messages.length === 0 ? (
           <Empty>
             <EmptyHeader>
               <Mascot mood="happy" className="mb-2 w-32" />
-              <EmptyTitle>
-                <h2>Még csend van</h2>
-              </EmptyTitle>
-              <EmptyDescription>Köszönj be a csapatnak! A @ jellel embereket, a # jellel feladatokat említhetsz meg.</EmptyDescription>
+              {empty}
             </EmptyHeader>
           </Empty>
         ) : (
@@ -69,11 +99,13 @@ export function ChatRoom({ showSeq, onShown }: ChatRoomProps) {
         )}
       </div>
       <div className={cn(column, "shrink-0 pt-1 pb-4")}>
-        <MessageEditor
-          onSubmit={(content) => send.mutateAsync({ ...content, id: crypto.randomUUID(), createdAt: new Date().toISOString() })}
-        />
+        {footer ?? (
+          <MessageEditor
+            onSubmit={(content) => send.mutateAsync({ ...content, id: crypto.randomUUID(), createdAt: new Date().toISOString() })}
+          />
+        )}
       </div>
-    </div>
+    </>
   );
 }
 

@@ -13,7 +13,7 @@ export interface NotificationItem {
   /** Who did it. Null when the account was deleted. */
   actor: { id: string; name: string; image: string | null } | null;
   /** For mentions. `text` is the beginning of it, with the names of those mentioned. */
-  message: { seq: number; text: string } | null;
+  message: { seq: number; text: string; issue: { id: string; number: number; title: string } | null } | null;
   /** For everything else, as the task is now. */
   task: { id: string; title: string; dueDate: string | null } | null;
   createdAt: string;

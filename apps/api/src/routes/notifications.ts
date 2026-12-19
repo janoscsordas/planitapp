@@ -2,7 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { NOTIFICATIONS_LIMIT, readNotificationsSchema, splitMentions, type Message, type NotificationItem } from "@planit/shared";
 import { db } from "../db";
-import { message, notification, task, user } from "../db/schema";
+import { issue, message, notification, task, user } from "../db/schema";
 import { createOrgRouter } from "../lib/hono";
 import { announce } from "../lib/notifications";
 import { requireOrg } from "../middleware/auth";
@@ -27,11 +27,13 @@ export const notificationRoutes = createOrgRouter()
           notification,
           actor: { id: user.id, name: user.name, image: user.image },
           message: { seq: message.seq, body: message.body, mentions: message.mentions },
+          issue: { id: issue.id, number: issue.number, title: issue.title },
           task: { id: task.id, title: task.title, dueDate: task.dueDate },
         })
         .from(notification)
         .leftJoin(user, eq(user.id, notification.actorId))
         .leftJoin(message, eq(message.id, notification.messageId))
+        .leftJoin(issue, eq(issue.id, message.issueId))
         .leftJoin(task, eq(task.id, notification.taskId))
         .where(own)
         .orderBy(desc(notification.createdAt), desc(notification.id))
@@ -39,11 +41,11 @@ export const notificationRoutes = createOrgRouter()
       db.$count(notification, and(own, isNull(notification.readAt))),
     ]);
     const notifications = rows.map(
-      ({ notification: { id, type, createdAt, readAt }, actor, message, task }): NotificationItem => ({
+      ({ notification: { id, type, createdAt, readAt }, actor, message, issue, task }): NotificationItem => ({
         id,
         type,
         actor,
-        message: message && { seq: message.seq, text: excerpt(message) },
+        message: message && { seq: message.seq, text: excerpt(message), issue },
         task,
         createdAt: createdAt.toISOString(),
         readAt: readAt?.toISOString() ?? null,

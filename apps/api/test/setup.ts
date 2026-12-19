@@ -85,7 +85,17 @@ export class Client {
     return { status: res.status, text, json };
   }
 
-  /** Opens the realtime connection. Null when it's refused. */
+  /** Sends `body` as it is. Only the status matters to the tests that use it. */
+  async raw(method: string, path: string, body: Uint8Array, contentType: string): Promise<{ status: number }> {
+    const res = await fetch(new URL(path, server.url), {
+      method,
+      headers: { origin: ORIGIN, cookie: this.cookie, "content-type": contentType },
+      body,
+    }).catch(() => null);
+    return { status: res?.status ?? -1 }; // -1: the connection broke instead of getting an answer
+  }
+
+    /** Opens the realtime connection. Null when it's refused. */
   connect(org: string, origin = ORIGIN): Promise<WebSocket | null> {
     const url = new URL(`/api/ws?organizationId=${org}`, server.url);
     url.protocol = "ws:";

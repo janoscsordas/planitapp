@@ -14,11 +14,12 @@ import {
   type Reaction,
 } from "@planit/shared";
 import { db } from "../db";
-import { member, message, messageReaction, messageRead, notification, task, user } from "../db/schema";
+import { issue, member, message, messageReaction, messageRead, notification, task, user } from "../db/schema";
 import { createOrgRouter } from "../lib/hono";
 import { announce, notifyMentioned } from "../lib/notifications";
 import { requireOrg } from "../middleware/auth";
 import { publish } from "../realtime/hub";
+import { publishIssue } from "./issues";
 
 const notFound = () => new HTTPException(404, { message: "Ez az üzenet már nem létezik" });
 
@@ -79,17 +80,30 @@ async function findMessage(organizationId: string, id: string) {
   return row;
 }
 
+/** 404 unless the hibajegy is in the organization. */
+async function assertIssueInOrg(organizationId: string, issueId: string) {
+  const [found] = await db
+    .select({ id: issue.id })
+    .from(issue)
+    .where(and(eq(issue.id, issueId), eq(issue.organizationId, organizationId)));
+  if (!found) throw new HTTPException(404, { message: "Ez a hibajegy már nem létezik" });
+}
+
+/** The chat room, or a hibajegy's thread. */
+const inRoom = (issueId: string | undefined) => (issueId ? eq(message.issueId, issueId) : isNull(message.issueId));
+
 export const messageRoutes = createOrgRouter()
   .use(requireOrg)
 
   /** A page of messages, oldest first. `next` is the `before` of the page with the ones preceding them. */
   .get("/", zValidator("query", listMessagesSchema), async (c) => {
-    const { before } = c.req.valid("query");
+    const { before, issueId } = c.req.valid("query");
+    if (issueId) await assertIssueInOrg(c.var.organizationId, issueId);
     const rows = await db
       .select({ message, author: { id: user.id, name: user.name, image: user.image } })
       .from(message)
       .leftJoin(user, eq(user.id, message.authorId))
-      .where(and(eq(message.organizationId, c.var.organizationId), before ? lt(message.seq, before) : undefined))
+      .where(and(eq(message.organizationId, c.var.organizationId), inRoom(issueId), before ? lt(message.seq, before) : undefined))
       .orderBy(desc(message.seq))
       .limit(MESSAGES_PAGE_SIZE + 1);
     const page = rows.slice(0, MESSAGES_PAGE_SIZE);
@@ -111,6 +125,7 @@ export const messageRoutes = createOrgRouter()
       message,
       and(
         eq(message.organizationId, organizationId),
+        isNull(message.issueId), // threads have their own pages
         or(isNull(message.authorId), ne(message.authorId, user.id)),
         // What was said before they joined isn't news.
         me!.seq === null ? gt(message.createdAt, me!.joinedAt) : gt(message.seq, me!.seq),
@@ -135,6 +150,7 @@ export const messageRoutes = createOrgRouter()
           eq(notification.memberId, c.var.memberId),
           isNull(notification.readAt),
           eq(message.id, notification.messageId),
+          isNull(message.issueId),
           lte(message.seq, seq),
         ),
       )
@@ -144,14 +160,24 @@ export const messageRoutes = createOrgRouter()
   })
 
   .post("/", zValidator("json", sendMessageSchema), async (c) => {
-    const { id, body } = c.req.valid("json");
+    const { id, body, issueId = null } = c.req.valid("json");
     const { organizationId, user } = c.var;
     const author = { id: user.id, name: user.name, image: user.image ?? null };
     const mentions = await findMentions(organizationId, body);
     const { row, notified } = await db.transaction(async (tx) => {
+      if (issueId) {
+        // Locked, so it can't be closed or deleted before the message is saved.
+        const [thread] = await tx
+          .select({ status: issue.status })
+          .from(issue)
+          .where(and(eq(issue.id, issueId), eq(issue.organizationId, organizationId)))
+          .for("share");
+        if (!thread) throw new HTTPException(404, { message: "Ez a hibajegy már nem létezik" });
+        if (thread.status === "closed") throw new HTTPException(409, { message: "Lezárt hibajegyhez nem lehet hozzászólni" });
+      }
       const [row] = await tx
         .insert(message)
-        .values({ id, organizationId, authorId: user.id, body, mentions })
+        .values({ id, organizationId, issueId, authorId: user.id, body, mentions })
         .onConflictDoNothing({ target: message.id })
         .returning();
       return { row, notified: row ? await notifyMentioned(tx, { organizationId, actorId: user.id }, id, mentionedUsers(mentions)) : [] };
@@ -159,12 +185,13 @@ export const messageRoutes = createOrgRouter()
     if (!row) {
       // Sent again because the first response got lost.
       const sent = await findMessage(organizationId, id);
-      if (sent?.authorId !== user.id) throw new HTTPException(409, { message: "Nem sikerült elküldeni az üzenetet" });
+      if (sent?.authorId !== user.id || sent.issueId !== issueId) throw new HTTPException(409, { message: "Nem sikerült elküldeni az üzenetet" });
       return c.json({ message: toMessage(sent, author, (await findReactions([id])).get(id)) }, 200);
     }
     const saved = toMessage(row, author);
     publish(organizationId, { type: "message.created", message: saved });
     announce(notified);
+    if (issueId) await publishIssue(organizationId, issueId); // its comment count
     return c.json({ message: saved }, 201);
   })
 
@@ -244,5 +271,6 @@ export const messageRoutes = createOrgRouter()
     }
     await db.delete(message).where(eq(message.id, current.id));
     publish(organizationId, { type: "message.deleted", id: current.id });
+    if (current.issueId) await publishIssue(organizationId, current.issueId);
     return c.json({ ok: true }, 200);
   });

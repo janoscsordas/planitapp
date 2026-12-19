@@ -19,14 +19,24 @@ interface Page {
 /** The newest page comes first, but the messages inside a page are in order. */
 type Pages = InfiniteData<Page, number | undefined>;
 
-const messagesKey = (organizationId: string) => ["messages", organizationId];
+/** The hibajegy whose thread it is, or null for the chat room. */
+export type Room = string | null;
+
+/** Without a room, that of all of them. */
+const messagesKey = (organizationId: string, room?: Room) =>
+  room === undefined ? ["messages", organizationId] : ["messages", organizationId, room ?? "chat"];
 
 /** Both are kept current by the WebSocket (lib/realtime.ts). */
-export const messagesQuery = (organizationId: string) =>
+export const messagesQuery = (organizationId: string, room: Room = null) =>
   infiniteQueryOptions({
-    queryKey: messagesKey(organizationId),
+    queryKey: messagesKey(organizationId, room),
     queryFn: ({ pageParam }): Promise<Page> =>
-      unwrap(api.messages.$get({ query: pageParam ? { before: String(pageParam) } : {} }, inOrg(organizationId))),
+      unwrap(
+        api.messages.$get(
+          { query: { ...(pageParam ? { before: String(pageParam) } : {}), ...(room ? { issueId: room } : {}) } },
+          inOrg(organizationId),
+        ),
+      ),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (page) => page.next,
     staleTime: 60_000,
@@ -40,10 +50,16 @@ export const unreadQuery = (organizationId: string) =>
     refetchOnWindowFocus: "always", // may have been read in another tab or on another device
   });
 
-function updatePages(queryClient: QueryClient, organizationId: string, update: (messages: Message[], isNewest: boolean) => Message[]) {
-  const queryKey = messagesKey(organizationId);
-  queryClient.setQueryData<Pages>(
-    queryKey,
+/** In one room, or in all of them when it isn't known which one the message is in. */
+function updatePages(
+  queryClient: QueryClient,
+  organizationId: string,
+  update: (messages: Message[], isNewest: boolean) => Message[],
+  room?: Room,
+) {
+  const queryKey = messagesKey(organizationId, room);
+  queryClient.setQueriesData<Pages>(
+    { queryKey },
     (data) => data && { ...data, pages: data.pages.map((page, i) => ({ ...page, messages: update(page.messages, i === 0) })) },
   );
   // A request that's already under way would overwrite this: start it over.
@@ -54,6 +70,7 @@ function updatePages(queryClient: QueryClient, organizationId: string, update: (
 export function addMessage(queryClient: QueryClient, organizationId: string, message: Message) {
   updatePages(queryClient, organizationId, (messages, isNewest) =>
     isNewest && !messages.some((m) => m.id === message.id) ? [...messages, message].sort((a, b) => a.seq - b.seq) : messages,
+    message.issueId,
   );
 }
 
@@ -94,17 +111,19 @@ export interface Draft {
   createdAt: string;
 }
 
-const sendKey = (organizationId: string) => ["send-message", organizationId];
+const sendKey = (organizationId: string, room: Room) => ["send-message", organizationId, room ?? "chat"];
 
-export function useMessageMutations(organizationId: string) {
+/** `room` is where `send` sends to. The others work in any. */
+export function useMessageMutations(organizationId: string, room: Room = null) {
   const queryClient = useQueryClient();
   const org = inOrg(organizationId);
 
   return {
     send: useMutation({
-      mutationKey: sendKey(organizationId),
-      scope: { id: `send-message-${organizationId}` }, // one at a time, to keep their order
-      mutationFn: async ({ id, body }: Draft) => (await unwrap(api.messages.$post({ json: { id, body } }, org))).message,
+      mutationKey: sendKey(organizationId, room),
+      scope: { id: `send-message-${organizationId}-${room ?? "chat"}` }, // one at a time, to keep their order
+      mutationFn: async ({ id, body }: Draft) =>
+        (await unwrap(api.messages.$post({ json: { id, body, ...(room ? { issueId: room } : {}) } }, org))).message,
       onSuccess: (message) => addMessage(queryClient, organizationId, message),
       onError: (error) => toast.error(errorMessage(error, "Nem sikerült elküldeni az üzenetet")),
     }),
@@ -139,9 +158,9 @@ export function useMessageMutations(organizationId: string) {
 }
 
 /** Messages on their way to the server. */
-export function useSendingMessages(organizationId: string): Draft[] {
+export function useSendingMessages(organizationId: string, room: Room = null): Draft[] {
   return useMutationState({
-    filters: { mutationKey: sendKey(organizationId), status: "pending" },
+    filters: { mutationKey: sendKey(organizationId, room), status: "pending" },
     select: (mutation) => mutation.state.variables as Draft,
   });
 }
