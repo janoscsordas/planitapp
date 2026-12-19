@@ -40,3 +40,30 @@ export function useReadNotifications(organizationId: string) {
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
 }
+
+/** Deletes one, or all those already read without an id. */
+export function useDeleteNotifications(organizationId: string) {
+  const queryClient = useQueryClient();
+  const { queryKey } = notificationsQuery(organizationId);
+  return useMutation({
+    mutationFn: (id: string | undefined) =>
+      unwrap(
+        id
+          ? api.notifications[":id"].$delete({ param: { id } }, inOrg(organizationId))
+          : api.notifications.read.$delete({}, inOrg(organizationId)),
+      ),
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, (inbox) => {
+        if (!inbox) return inbox;
+        const removed = (n: NotificationItem) => (id ? n.id === id : !!n.readAt);
+        return {
+          notifications: inbox.notifications.filter((n) => !removed(n)),
+          unread: inbox.unread - inbox.notifications.filter((n) => removed(n) && !n.readAt).length,
+        };
+      });
+    },
+    onError: (error) => toast.error(errorMessage(error, "Nem sikerült törölni")),
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  });
+}

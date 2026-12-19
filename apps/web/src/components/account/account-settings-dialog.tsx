@@ -12,6 +12,7 @@ import { DeleteAccountCard } from "./delete-account-card";
 import { EmailCard } from "./email-card";
 import { ChangePasswordCard, SetPasswordCard } from "./password-cards";
 import { ProfileCard } from "./profile-card";
+import { isSettingsSection, type SettingsSection } from "./settings-sections";
 
 const accountsQuery = queryOptions({
   queryKey: ["accounts"],
@@ -28,11 +29,7 @@ const sections = [
   { id: "password", label: "Jelszó", icon: KeyRoundIcon },
   { id: "connections", label: "Összekapcsolt fiókok", icon: LinkIcon },
   { id: "delete", label: "Fiók törlése", icon: Trash2Icon },
-] as const;
-
-export type SettingsSection = (typeof sections)[number]["id"];
-
-export const isSettingsSection = (value: unknown): value is SettingsSection => sections.some((s) => s.id === value);
+] as const satisfies { id: SettingsSection; label: string; icon: unknown }[];
 
 /**
  * Account settings, available on every page: opened by the `settings` search param (see routes/__root.tsx),
