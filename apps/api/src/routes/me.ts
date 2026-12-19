@@ -1,4 +1,5 @@
 import { HTTPException } from "hono/http-exception";
+import { bodyLimit } from "hono/body-limit";
 import { asc, count, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { AVATAR_MAX_BYTES } from "@planit/shared";
@@ -27,25 +28,35 @@ export const meRoutes = createRouter()
     return c.json({ organizations });
   })
 
-  .post("/avatar", async (c) => {
-    const user = c.var.user!;
-    const body = await c.req.parseBody();
-    const file = body.file;
-    if (!(file instanceof File)) throw new HTTPException(400, { message: "Hiányzik a fájl" });
-    if (file.size > AVATAR_MAX_BYTES) throw new HTTPException(413, { message: "A kép túl nagy" });
+  .post(
+    "/avatar",
+    // Before the form is read into memory. The rest is room for the multipart framing.
+    bodyLimit({
+      maxSize: AVATAR_MAX_BYTES + 16 * 1024,
+      onError: () => {
+        throw new HTTPException(413, { message: "A kép túl nagy" });
+      },
+    }),
+    async (c) => {
+      const user = c.var.user!;
+      const body = await c.req.parseBody();
+      const file = body.file;
+      if (!(file instanceof File)) throw new HTTPException(400, { message: "Hiányzik a fájl" });
+      if (file.size > AVATAR_MAX_BYTES) throw new HTTPException(413, { message: "A kép túl nagy" });
 
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const ext = sniffImageType(bytes);
-    if (!ext) throw new HTTPException(415, { message: "PNG, JPEG vagy WebP képet tölts fel" });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const ext = sniffImageType(bytes);
+      if (!ext) throw new HTTPException(415, { message: "PNG, JPEG vagy WebP képet tölts fel" });
 
-    const image = await storage.put(`avatars/${user.id}-${crypto.randomUUID()}.${ext}`, bytes);
-    await auth.api.updateUser({ headers: c.req.raw.headers, body: { image } });
+      const image = await storage.put(`avatars/${user.id}-${crypto.randomUUID()}.${ext}`, bytes);
+      await auth.api.updateUser({ headers: c.req.raw.headers, body: { image } });
 
-    const previous = storage.keyFromUrl(user.image);
-    if (previous) await storage.delete(previous);
+      const previous = storage.keyFromUrl(user.image);
+      if (previous) await storage.delete(previous);
 
-    return c.json({ image });
-  })
+      return c.json({ image });
+    },
+  )
 
   .delete("/avatar", async (c) => {
     const user = c.var.user!;

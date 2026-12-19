@@ -31,7 +31,16 @@ export const membershipsQuery = queryOptions({
 
 /** Only allow same-site relative redirects (prevents open redirects via ?redirect=). */
 export function safeRedirect(target: unknown, fallback = "/projects"): string {
-  return typeof target === "string" && target.startsWith("/") && !target.startsWith("//") ? target : fallback;
+  // Browsers read "/\\evil.com" (and the same with tabs or newlines in it) as "//evil.com", so let the URL parser decide.
+  if (typeof target !== "string" || !target.startsWith("/")) return fallback;
+  try {
+    const url = new URL(target, window.location.origin);
+    // A path that starts with "//" would itself be read as another host, e.g. from "/./\\evil.com".
+    if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return fallback;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return fallback;
+  }
 }
 
 /** Call after sign in / sign out / org switch so guards and UI pick up the new state. */

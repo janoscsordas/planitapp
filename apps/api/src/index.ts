@@ -59,8 +59,12 @@ app.notFound((c) => c.json({ error: "Nem található" }, 404));
 
 export type AppType = typeof routes;
 
+/** Nothing the app sends comes close: the biggest is an avatar (AVATAR_MAX_BYTES). Larger requests are refused unread. */
+const MAX_REQUEST_BYTES = 1024 * 1024;
+
 export const server = Bun.serve<SocketData>({
   port: env.PORT,
+  maxRequestBodySize: MAX_REQUEST_BYTES,
   // Upgrades bypass Hono: its middleware would try to add headers to a response that doesn't exist.
   fetch: (req, server) => (new URL(req.url).pathname === "/api/ws" ? upgradeToWebSocket(req, server) : app.fetch(req)),
   websocket,
