@@ -25,3 +25,15 @@ export function formatDay(day: string): string {
 
 /** "14:05", from a full timestamp. */
 export const formatTime = (timestamp: string) => new Date(timestamp).toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });
+
+const relative = new Intl.RelativeTimeFormat("hu", { numeric: "auto" });
+
+/** "most", "5 perccel ezelőtt", "tegnap", or the day when it's older than a week. */
+export function timeAgo(timestamp: string): string {
+  const seconds = (Date.now() - new Date(timestamp).getTime()) / 1000;
+  if (seconds < 60) return "az imént";
+  if (seconds < 3600) return relative.format(-Math.floor(seconds / 60), "minute");
+  if (seconds < 86_400) return relative.format(-Math.floor(seconds / 3600), "hour");
+  if (seconds < 7 * 86_400) return relative.format(-Math.floor(seconds / 86_400), "day");
+  return formatDay(toDay(new Date(timestamp)));
+}

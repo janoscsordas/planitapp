@@ -1,6 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { HTTPException } from "hono/http-exception";
-import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   ISSUES_PAGE_SIZE,
@@ -12,7 +12,8 @@ import {
   type IssueStatus,
 } from "@planit/shared";
 import { db } from "../db";
-import { issue, message, task, user } from "../db/schema";
+import { issue, message, notification, task, user } from "../db/schema";
+import { announce } from "../lib/notifications";
 import { createOrgRouter } from "../lib/hono";
 import { requireOrg, type OrgVariables } from "../middleware/auth";
 import { publish } from "../realtime/hub";
@@ -140,13 +141,35 @@ export const issueRoutes = createOrgRouter()
       select label from ${issue}, unnest(${issue.labels}) as label
       where ${issue.organizationId} = ${c.var.organizationId}
       group by label order by count(*) desc, label limit 100`);
-    return c.json({ labels: [...rows].map((r) => r.label) }, 200);
+    const labels: string[] = [...rows].map((r) => r.label);
+    return c.json({ labels }, 200);
   })
 
   .get("/:id", async (c) => {
     const found = await findIssue(c.var.organizationId, c.req.param("id"));
     if (!found) throw notFound();
     return c.json({ issue: found }, 200);
+  })
+
+  /** They've seen its thread, and the messages in it that mention them. */
+  .put("/:id/read", async (c) => {
+    const { memberId, organizationId } = c.var;
+    const seen = await db
+      .update(notification)
+      .set({ readAt: new Date() })
+      .from(message)
+      .where(
+        and(
+          eq(notification.memberId, memberId),
+          isNull(notification.readAt),
+          eq(message.id, notification.messageId),
+          eq(message.organizationId, organizationId),
+          eq(message.issueId, c.req.param("id")),
+        ),
+      )
+      .returning({ id: notification.id });
+    if (seen.length > 0) announce([memberId]);
+    return c.json({ ok: true }, 200);
   })
 
   .post("/", zValidator("json", createIssueSchema), async (c) => {

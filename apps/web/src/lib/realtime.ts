@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { REALTIME_REVOKED, type RealtimeEvent } from "@planit/shared";
+import { dropIssue, putIssue, refetchIssues } from "./issues";
 import { addMessage, dropMessage, putReaction, replaceMessage, unreadQuery } from "./messages";
 import { sessionQuery } from "./session";
 import { dropTask, putTask } from "./tasks";
@@ -32,14 +33,20 @@ export function useRealtime(organizationId: string): { offline: boolean } {
           return putTask(queryClient, organizationId, event.task, { insert: true });
         case "task.deleted":
           dropTask(queryClient, organizationId, event.id);
+          void refetchIssues(queryClient, organizationId); // those about it lost their task
           return void refetch("notifications");
         case "tasks.changed":
           return void refetch("tasks");
+        case "issue.saved":
+          return putIssue(queryClient, organizationId, event.issue);
+        case "issue.deleted":
+          dropIssue(queryClient, organizationId, event.id);
+          return void refetch("notifications"); // those about its messages are gone, too
         case "message.created": {
           const isOwn = event.message.author?.id === queryClient.getQueryData(sessionQuery.queryKey)?.user.id;
           addMessage(queryClient, organizationId, event.message);
           // The chat page sets it back when it has shown the message.
-          if (!isOwn) queryClient.setQueryData(unreadQuery(organizationId).queryKey, (unread) => unread !== undefined ? unread + 1 : unread);
+          if (!isOwn && !event.message.issueId) queryClient.setQueryData(unreadQuery(organizationId).queryKey, (unread) => unread !== undefined ? unread + 1 : unread);
           return;
         }
         case "message.edited":
@@ -73,6 +80,7 @@ export function useRealtime(organizationId: string): { offline: boolean } {
         setOffline(false);
         // Catch up on whatever happened while we weren't connected.
         void refetch("tasks");
+        void refetch("issues");
         void refetch("messages");
         void refetch("unread");
         void refetch("notifications");
