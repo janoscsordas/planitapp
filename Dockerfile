@@ -39,12 +39,12 @@ COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY apps/api/package.json apps/api/tsconfig.json ./apps/api/
 COPY apps/api/src ./apps/api/src
+COPY apps/api/scripts ./apps/api/scripts
 COPY apps/api/drizzle ./apps/api/drizzle
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 
-# Avatars. Mount a persistent volume here.
+# Avatars go to the bucket when S3_* is set (Cloudflare R2). Without it they're written here: mount a volume then.
 RUN mkdir -p /data/uploads && chown -R bun:bun /data
-VOLUME /data/uploads
 USER bun
 
 EXPOSE 3000

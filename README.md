@@ -84,7 +84,8 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 - Account setup after verification (`/welcome`): name, username, avatar. GitHub sign-ups get
   their GitHub username when it's free and skip this step
 - Sign in with email or username
-- Avatars: cropped/resized to 256px in the browser, validated by file signature, stored under `UPLOADS_DIR`
+- Avatars: cropped/resized to 256px in the browser, validated by file signature, stored in the R2 bucket (`S3_*`) or
+  under `UPLOADS_DIR` (`apps/api/src/lib/storage.ts`)
 - Onboarding: choose between joining a team (live list of pending invitations, or paste an invite link)
   and creating a project
 - Landing page (`/`, signed out only): a working demo of the task board on sample data (`apps/web/src/components/landing`)
@@ -109,13 +110,26 @@ answers the whole domain. When it starts, it applies the migrations, then starts
    the VPS (for example Backblaze B2 or Cloudflare R2). Restore one once to check that they work.
 2. Create an **Application** from this repository with the **Dockerfile** build pack. Port: `3000`. Domain:
    `https://planitapp.hu`.
-3. Add a **persistent storage** volume mounted at `/data/uploads` (the avatars).
-4. Set the environment variables: `DATABASE_URL` (the Postgres resource's internal URL), `BETTER_AUTH_SECRET`,
-   `APP_URL=https://planitapp.hu`, `RESEND_API_KEY`, `EMAIL_FROM`, and `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
-   for GitHub sign-in. `NODE_ENV`, `PORT`, `WEB_DIR` and `UPLOADS_DIR` are set by the image.
+3. Uploads (avatars) go to a **Cloudflare R2** bucket, so the server keeps no files. In Cloudflare: create a bucket
+   (it stays private: files are served through the API), then an R2 API token with *Object Read & Write* on that
+   bucket only.
+4. Set the environment variables:
+   - `DATABASE_URL` (the Postgres resource's internal URL), `BETTER_AUTH_SECRET`, `APP_URL=https://planitapp.hu`
+   - `RESEND_API_KEY`, `EMAIL_FROM`
+   - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` for GitHub sign-in
+   - `S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
+     `S3_SECRET_ACCESS_KEY` (from the R2 token)
+
+   `NODE_ENV`, `PORT`, `WEB_DIR` and `UPLOADS_DIR` are set by the image. The log says where uploads go when the API
+   starts (`Uploads are stored in bucket …`). Without the `S3_*` settings they're written to `/data/uploads` in the
+   container instead, which then needs a persistent volume.
 5. The image has a health check on `/api/health`, so Coolify only switches to a new deployment once it's up.
 
 Run one container: rate limits and realtime events are kept in memory (see below and [Realtime](#realtime)).
+
+Moving from a server that kept avatars on disk: copy them into the bucket once, with the `S3_*` settings above and
+`UPLOADS_DIR` pointing at the old folder: `cd apps/api && bun scripts/copy-uploads-to-bucket.ts`. Files already in the
+bucket are skipped, and nothing is deleted.
 
 ### Settings and limits
 
