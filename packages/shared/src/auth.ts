@@ -97,5 +97,8 @@ export const profileSetupSchema = z.object({
 });
 
 /** Avatars are resized client-side, so anything bigger than this is not from our UI. */
+/** The uploaded avatar: what the browser makes of the picked photo (AVATAR_SIZE_PX square, WebP), so a few dozen KB. */
 export const AVATAR_MAX_BYTES = 512 * 1024;
+/** The photo picked for an avatar, before it's cropped and shrunk in the browser. It never leaves the device. */
+export const AVATAR_SOURCE_MAX_BYTES = 10 * 1024 * 1024;
 export const AVATAR_SIZE_PX = 256;

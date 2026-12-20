@@ -1,5 +1,6 @@
 import { Suspense, lazy, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AVATAR_SOURCE_MAX_BYTES } from "@planit/shared";
 import { api, unwrap } from "@/lib/api";
 import { cn, errorMessage } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -30,6 +31,8 @@ export function UserAvatar({ name, image, size = "md", className }: { name: stri
     </Avatar>
   );
 }
+
+const AVATAR_SOURCE_MAX_MB = AVATAR_SOURCE_MAX_BYTES / 1024 / 1024;
 
 /** Avatar preview with upload/remove. Uploads once the picture is cropped; calls onChange with the new URL. */
 export function AvatarPicker({ name, image, onChange }: { name: string; image: string | null | undefined; onChange: (image: string | null) => void | Promise<void> }) {
@@ -79,7 +82,7 @@ export function AvatarPicker({ name, image, onChange }: { name: string; image: s
             </Button>
           )}
         </div>
-        <p className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>{error ?? "PNG, JPEG vagy WebP."}</p>
+        <p className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>{error ?? `PNG, JPEG vagy WebP, legfeljebb ${AVATAR_SOURCE_MAX_MB} MB.`}</p>
       </div>
       <input
         ref={input}
@@ -90,6 +93,11 @@ export function AvatarPicker({ name, image, onChange }: { name: string; image: s
           const file = e.target.files?.[0];
           e.target.value = ""; // so picking the same file again still fires
           if (!file) return;
+          // Decoding a huge photo for the cropper can freeze the tab, and the result is a small square anyway.
+          if (file.size > AVATAR_SOURCE_MAX_BYTES) {
+            setError(`A kép legfeljebb ${AVATAR_SOURCE_MAX_MB} MB lehet. Válassz kisebbet.`);
+            return;
+          }
           setError(null);
           setSource({ file, url: URL.createObjectURL(file) });
         }}
