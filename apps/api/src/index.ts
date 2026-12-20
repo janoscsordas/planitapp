@@ -16,6 +16,7 @@ import { messageRoutes } from "./routes/messages";
 import { notificationRoutes } from "./routes/notifications";
 import { taskRoutes } from "./routes/tasks";
 import { issueRoutes } from "./routes/issues";
+import { startCleanup } from "./lib/cleanup";
 import { isWrite, rateLimit } from "./lib/rate-limit";
 import { closeAllSockets, startRealtime, websocket, type SocketData } from "./realtime/hub";
 import { upgradeToWebSocket } from "./realtime/upgrade";
@@ -80,6 +81,7 @@ export const server = Bun.serve<SocketData>({
   websocket,
 });
 startRealtime(server);
+startCleanup();
 console.log(`API listening on http://localhost:${server.port}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

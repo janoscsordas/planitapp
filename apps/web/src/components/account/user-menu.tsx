@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Building2Icon, LogOutIcon, SettingsIcon } from "lucide-react";
+import { Building2Icon, FileTextIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import { authClient, type Session } from "@/lib/auth-client";
 import { organizationsQuery, refreshAuth, sessionQuery } from "@/lib/session";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,12 @@ export function UserMenu({ trigger, onSelect, side, align }: UserMenuProps) {
           }}
         >
           <SettingsIcon /> Fiókbeállítások
+        </DropdownMenuItem>
+        {/* Signed-in users never see the landing page's footer. The terms link on to the privacy policy. */}
+        <DropdownMenuItem asChild onSelect={onSelect}>
+          <Link to="/terms">
+            <FileTextIcon /> ÁSZF és adatvédelem
+          </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={signOut}>
