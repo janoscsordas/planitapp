@@ -13,6 +13,7 @@ import { PasswordField, TextField } from "@/components/form-fields";
 import { LoadingButton } from "@/components/loading-button";
 import { StatusAlert } from "@/components/status-alert";
 import { GitHubButton } from "@/components/auth/github-button";
+import { LegalConsent } from "@/components/auth/legal-consent";
 
 export const Route = createFileRoute("/_auth/signup")({
   validateSearch: z.object({ redirect: z.string().optional() }),
@@ -85,6 +86,7 @@ function SignUpPage() {
           </LoadingButton>
         </FieldGroup>
       </form>
+      <LegalConsent action="A regisztrációval" />
     </AuthPage>
   );
 }

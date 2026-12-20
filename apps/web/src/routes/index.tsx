@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DeadlinesDemo, InviteDemo, RolesDemo } from "@/components/landing/feature-demos";
 import { GreenShapes } from "@/components/landing/green-shapes";
 import { SyncedScreens } from "@/components/landing/synced-screens";
+import { legalLinks } from "@/components/legal/legal-page";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -238,6 +239,11 @@ function LandingPage() {
             <Link to="/login" className="underline-offset-4 hover:underline">
               Bejelentkezés
             </Link>
+            {legalLinks.map(({ to, hash, label }) => (
+              <Link key={label} to={to} hash={hash} className="underline-offset-4 hover:underline">
+                {label}
+              </Link>
+            ))}
           </nav>
         </footer>
       </div>
