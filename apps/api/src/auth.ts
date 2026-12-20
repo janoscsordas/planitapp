@@ -5,7 +5,7 @@ import { organization, username } from "better-auth/plugins";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import * as schema from "./db/schema";
-import { env } from "./env";
+import { env, isProd } from "./env";
 import { emails, sendEmailInBackground } from "./lib/email";
 import { publish, revalidateSockets } from "./realtime/hub";
 import {
@@ -147,6 +147,21 @@ export const auth = betterAuth({
   trustedOrigins: [env.APP_URL],
 
   database: drizzleAdapter(db, { provider: "pg", schema }),
+
+  // Per client address, which Better Auth reads from X-Forwarded-For (set by Caddy). In memory: one API process.
+  // Its built-in rules already cover sign-in, sign-up and password reset; these add the other endpoints that
+  // send emails, so nobody can use us to flood an inbox or hurt our sending domain's reputation.
+  rateLimit: {
+    enabled: isProd,
+    window: 10,
+    max: 100,
+    customRules: {
+      "/organization/invite-member": { window: 600, max: 20 },
+      "/change-email": { window: 600, max: 5 },
+      "/delete-user": { window: 600, max: 5 },
+      "/organization/create": { window: 600, max: 10 },
+    },
+  },
 
   emailAndPassword: {
     enabled: true,

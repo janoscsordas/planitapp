@@ -8,6 +8,7 @@ import { db } from "../db";
 import { member, organization } from "../db/schema";
 import { createRouter } from "../lib/hono";
 import { sniffImageType, storage } from "../lib/storage";
+import { rateLimit } from "../lib/rate-limit";
 import { requireAuth } from "../middleware/auth";
 
 export const meRoutes = createRouter()
@@ -30,6 +31,8 @@ export const meRoutes = createRouter()
 
   .post(
     "/avatar",
+    // Each upload writes a file to disk.
+    rateLimit({ window: 600, max: 10 }),
     // Before the form is read into memory. The rest is room for the multipart framing.
     bodyLimit({
       maxSize: AVATAR_MAX_BYTES + 16 * 1024,
