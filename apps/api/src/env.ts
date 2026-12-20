@@ -15,8 +15,20 @@ const schema = z
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
 
-    /** Where uploaded files (avatars) are stored. Mount a volume here in production. */
+    /** Where uploaded files (avatars) are stored when no bucket is set (S3_*). */
     UPLOADS_DIR: z.string().default("./uploads"),
+
+    /**
+     * An S3-compatible bucket for uploads, e.g. Cloudflare R2: https://<account id>.r2.cloudflarestorage.com.
+     * All four or none; without them, files go to UPLOADS_DIR.
+     */
+    S3_ENDPOINT: z.url().or(z.literal("")).optional(),
+    S3_BUCKET: z.string().optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+
+    /** The built web app (apps/web/dist) to serve next to the API. Set in the Docker image; in development Vite serves it. */
+    WEB_DIR: z.string().optional(),
 
     /** When unset, emails are printed to the console instead of being sent. */
     RESEND_API_KEY: z.string().optional(),
@@ -30,6 +42,10 @@ const schema = z
     if (!env.GITHUB_CLIENT_ID !== !env.GITHUB_CLIENT_SECRET) {
       issue("GITHUB_CLIENT_SECRET", "Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither");
     }
+
+    const s3 = ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
+    const missing = s3.filter((name) => !env[name]);
+    if (missing.length > 0 && missing.length < s3.length) issue(missing[0]!, `Set all of ${s3.join(", ")}, or none`);
 
     if (env.NODE_ENV !== "production") return;
     if (!env.RESEND_API_KEY) issue("RESEND_API_KEY", "Required in production: without it emails are only printed to the log");

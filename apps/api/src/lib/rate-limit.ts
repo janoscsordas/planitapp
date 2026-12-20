@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { isProd } from "../env";
+import { clientIp } from "./client-ip";
 
 /*
  * Rate limits for our own routes (Better Auth limits /api/auth/* itself, see auth.ts).
@@ -41,15 +42,6 @@ export function createLimiter({ window, max }: Rule) {
       return 0;
     },
   };
-}
-
-/**
- * The client's address as the reverse proxy (Caddy) reports it. Caddy replaces any X-Forwarded-For the client sent,
- * so there is one address in it; the last one is taken in case another proxy in front appends to it.
- */
-export function clientIp(headers: Headers): string | null {
-  const forwarded = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return forwarded || null;
 }
 
 /** Signed-in users are counted by account, everyone else by address. */

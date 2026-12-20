@@ -17,9 +17,11 @@ import { notificationRoutes } from "./routes/notifications";
 import { taskRoutes } from "./routes/tasks";
 import { issueRoutes } from "./routes/issues";
 import { startCleanup } from "./lib/cleanup";
+import { storage } from "./lib/storage";
 import { isWrite, rateLimit } from "./lib/rate-limit";
 import { closeAllSockets, startRealtime, websocket, type SocketData } from "./realtime/hub";
 import { upgradeToWebSocket } from "./realtime/upgrade";
+import { createWebHandler } from "./web";
 
 const app = new Hono<{ Variables: AuthVariables }>().basePath("/api");
 
@@ -73,16 +75,24 @@ export type AppType = typeof routes;
 /** Nothing the app sends comes close: the biggest is an avatar (AVATAR_MAX_BYTES). Larger requests are refused unread. */
 const MAX_REQUEST_BYTES = 1024 * 1024;
 
+const serveWeb = env.WEB_DIR ? createWebHandler(env.WEB_DIR) : null;
+
 export const server = Bun.serve<SocketData>({
   port: env.PORT,
   maxRequestBodySize: MAX_REQUEST_BYTES,
-  // Upgrades bypass Hono: its middleware would try to add headers to a response that doesn't exist.
-  fetch: (req, server) => (new URL(req.url).pathname === "/api/ws" ? upgradeToWebSocket(req, server) : app.fetch(req)),
+  fetch: (req, server) => {
+    const { pathname } = new URL(req.url);
+    // Upgrades bypass Hono: its middleware would try to add headers to a response that doesn't exist.
+    if (pathname === "/api/ws") return upgradeToWebSocket(req, server);
+    if (serveWeb && pathname !== "/api" && !pathname.startsWith("/api/")) return serveWeb(req);
+    return app.fetch(req);
+  },
   websocket,
 });
 startRealtime(server);
 startCleanup();
 console.log(`API listening on http://localhost:${server.port}`);
+console.log(`Uploads are stored in ${storage.kind}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {

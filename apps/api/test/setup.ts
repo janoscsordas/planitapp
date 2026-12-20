@@ -37,6 +37,11 @@ Object.assign(process.env, {
   GITHUB_CLIENT_SECRET: "",
   RESEND_API_KEY: "",
   UPLOADS_DIR: `${tmpdir()}/planit-test-uploads`,
+  // A bucket only when one is given for the tests (TEST_S3_*), e.g. a local MinIO; otherwise UPLOADS_DIR.
+  S3_ENDPOINT: process.env.TEST_S3_ENDPOINT ?? "",
+  S3_BUCKET: process.env.TEST_S3_BUCKET ?? "",
+  S3_ACCESS_KEY_ID: process.env.TEST_S3_ACCESS_KEY_ID ?? "",
+  S3_SECRET_ACCESS_KEY: process.env.TEST_S3_SECRET_ACCESS_KEY ?? "",
 });
 
 // The request log and the emails would bury the results. Errors still show.
@@ -49,6 +54,8 @@ await migrate(db, { migrationsFolder: new URL("../drizzle", import.meta.url).pat
 const { routes, server } = await import("../src/index");
 
 export { client as sql };
+/** Where the API under test listens, for requests that need the raw response. */
+export const apiUrl = (server as Bun.Server<SocketData>).url;
 
 export async function stop() {
   await (server as Bun.Server<SocketData>).stop(true);

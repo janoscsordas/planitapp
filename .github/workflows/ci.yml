@@ -50,3 +50,12 @@ jobs:
         run: bun run test
         env:
           TEST_DATABASE_URL: postgres://planit:planit@localhost:5432/planit
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # Only that it builds: Coolify builds the image from the Dockerfile on every deploy.
+      - name: Build the image
+        run: docker build .
