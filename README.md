@@ -84,7 +84,7 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 - Account setup after verification (`/welcome`): name, username, avatar. GitHub sign-ups get
   their GitHub username when it's free and skip this step
 - Sign in with email or username
-- Avatars: cropped/resized to 256px in the browser, validated by file signature, stored in the R2 bucket (`S3_*`) or
+- Avatars: photos up to 10 MB are cropped/resized to 256px in the browser (uploads up to 512 KB), validated by file signature, stored in the R2 bucket (`S3_*`) or
   under `UPLOADS_DIR` (`apps/api/src/lib/storage.ts`)
 - Onboarding: choose between joining a team (live list of pending invitations, or paste an invite link)
   and creating a project
