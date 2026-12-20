@@ -7,7 +7,8 @@ Object.assign(process.env, {
   DATABASE_URL: "postgres://unused@localhost/unused",
   BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
 });
-const { clientIp, createLimiter, isWrite, rateLimit } = await import("../src/lib/rate-limit");
+const { createLimiter, isWrite, rateLimit } = await import("../src/lib/rate-limit");
+const { clientIp } = await import("../src/lib/client-ip");
 
 test("a limiter lets max hits through per window, then says how long to wait", () => {
   const limiter = createLimiter({ window: 60, max: 2 });
@@ -18,10 +19,14 @@ test("a limiter lets max hits through per window, then says how long to wait", (
   expect(limiter.hit("a", 60_000)).toBe(0); // a new window
 });
 
-test("the client address comes from the proxy's X-Forwarded-For", () => {
-  expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
-  expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" }))).toBe("203.0.113.7");
-  expect(clientIp(new Headers())).toBeNull();
+test("the client address is the last one in X-Forwarded-For that isn't a proxy", () => {
+  const ip = (forwarded: string) => clientIp(new Headers({ "x-forwarded-for": forwarded }));
+  expect(ip("203.0.113.7")).toBe("203.0.113.7");
+  // What the client wrote comes first; the proxy adds the address it saw at the end.
+  expect(ip("1.2.3.4, 203.0.113.7")).toBe("203.0.113.7");
+  // Proxies on our own (private) networks are skipped.
+  expect(ip("203.0.113.7, 172.18.0.5")).toBe("203.0.113.7");
+  expect(ip("1.2.3.4, 203.0.113.7, 10.0.1.2")).toBe("203.0.113.7");
 });
 
 function appWith(middleware: ReturnType<typeof rateLimit>) {

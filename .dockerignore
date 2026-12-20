@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/uploads
+**/*.log
+.git
+.github
+.tanstack
+apps/web/src/routeTree.gen.ts

@@ -20,8 +20,8 @@ packages/shared  Zod schemas, roles, helpers
 ```
 
 The browser only ever talks to one origin. In development Vite proxies `/api` to the API on
-port 3000; in production a reverse proxy (Caddy) does the same. Auth cookies are therefore
-first-party and there is no CORS to configure.
+port 3000; in production the API also serves the built web app (`WEB_DIR`, `apps/api/src/web.ts`). Auth cookies are
+therefore first-party and there is no CORS to configure.
 
 ### Finding your way around
 
@@ -100,6 +100,25 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 
 ## Production
 
+### Deploying with Coolify
+
+The `Dockerfile` builds one image with everything: the API, which also serves the built web app, so a single container
+answers the whole domain. When it starts, it applies the migrations, then starts the API on port 3000.
+
+1. Create a **PostgreSQL** resource in Coolify. Turn on its scheduled backups, sent to S3-compatible storage outside
+   the VPS (for example Backblaze B2 or Cloudflare R2). Restore one once to check that they work.
+2. Create an **Application** from this repository with the **Dockerfile** build pack. Port: `3000`. Domain:
+   `https://planitapp.hu`.
+3. Add a **persistent storage** volume mounted at `/data/uploads` (the avatars).
+4. Set the environment variables: `DATABASE_URL` (the Postgres resource's internal URL), `BETTER_AUTH_SECRET`,
+   `APP_URL=https://planitapp.hu`, `RESEND_API_KEY`, `EMAIL_FROM`, and `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
+   for GitHub sign-in. `NODE_ENV`, `PORT`, `WEB_DIR` and `UPLOADS_DIR` are set by the image.
+5. The image has a health check on `/api/health`, so Coolify only switches to a new deployment once it's up.
+
+Run one container: rate limits and realtime events are kept in memory (see below and [Realtime](#realtime)).
+
+### Settings and limits
+
 With `NODE_ENV=production` the API refuses to start unless `RESEND_API_KEY` is set, `EMAIL_FROM` is on your own
 domain (not `resend.dev`) and `APP_URL` is https (`apps/api/src/env.ts`). The development fallbacks would otherwise
 fail quietly: emails printed to the log mean nobody can verify their address.
@@ -111,10 +130,13 @@ Rate limits are on in production only, and are counted in memory per process:
 - Everything else under `/api`: `rateLimit()` from `apps/api/src/lib/rate-limit.ts`, per signed-in user (or per address),
   set up in `apps/api/src/index.ts`. Use it on a single route for something costly, like the avatar upload.
 
-Both take the client address from `X-Forwarded-For`, which Caddy sets. Without it every client would share one count,
-so keep the API behind the proxy.
+Both take the client address from `X-Forwarded-For` (`apps/api/src/lib/client-ip.ts`): the last address in it that
+isn't one of our own proxies on a private network, which is the one Coolify's proxy (Traefik) saw. Whatever the client
+writes into the header itself comes before that and is never used. Behind Cloudflare it would be Cloudflare's address
+instead: then `CF-Connecting-IP` has to be read there.
 
-CI (`.github/workflows/ci.yml`) builds, typechecks and runs the API tests against Postgres on every pull request.
+CI (`.github/workflows/ci.yml`) builds, typechecks and runs the API tests against Postgres on every pull request,
+and checks that the Docker image builds.
 
 ## Privacy policy and terms
 

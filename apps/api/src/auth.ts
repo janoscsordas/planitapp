@@ -6,6 +6,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import * as schema from "./db/schema";
 import { env, isProd } from "./env";
+import { ipAddressOptions } from "./lib/client-ip";
 import { emails, sendEmailInBackground } from "./lib/email";
 import { publish, revalidateSockets } from "./realtime/hub";
 import {
@@ -139,7 +140,7 @@ if (!github) console.warn("[auth] GITHUB_CLIENT_ID/SECRET not set: GitHub sign-i
 
 export const auth = betterAuth({
   appName: "PlanitApp",
-  // The API sits behind the same origin as the web app (Vite proxy in dev, Caddy in prod),
+  // The API is on the same origin as the web app (Vite proxies it in dev; in production the API serves the web app),
   // so cookies are first-party and OAuth callbacks land on `${APP_URL}/api/auth/callback/*`.
   baseURL: env.APP_URL,
   basePath: "/api/auth",
@@ -148,7 +149,10 @@ export const auth = betterAuth({
 
   database: drizzleAdapter(db, { provider: "pg", schema }),
 
-  // Per client address, which Better Auth reads from X-Forwarded-For (set by Caddy). In memory: one API process.
+  // Also where the IP addresses stored with sessions come from.
+  advanced: { ipAddress: ipAddressOptions },
+
+  // Per client address (lib/client-ip.ts). In memory: one API process.
   // Its built-in rules already cover sign-in, sign-up and password reset; these add the other endpoints that
   // send emails, so nobody can use us to flood an inbox or hurt our sending domain's reputation.
   rateLimit: {

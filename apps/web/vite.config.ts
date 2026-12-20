@@ -24,7 +24,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Same-origin API in dev, mirroring production (Caddy routes /api to the API container).
+    // Same-origin API in dev, mirroring production (where the API serves the built web app itself).
     proxy: {
       "/api": { target: "http://localhost:3000", ws: true },
     },

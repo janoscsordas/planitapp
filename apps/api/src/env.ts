@@ -18,6 +18,9 @@ const schema = z
     /** Where uploaded files (avatars) are stored. Mount a volume here in production. */
     UPLOADS_DIR: z.string().default("./uploads"),
 
+    /** The built web app (apps/web/dist) to serve next to the API. Set in the Docker image; in development Vite serves it. */
+    WEB_DIR: z.string().optional(),
+
     /** When unset, emails are printed to the console instead of being sent. */
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().default("PlanitApp <onboarding@resend.dev>"),
