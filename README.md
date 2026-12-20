@@ -98,6 +98,24 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 - Members: invite by email (admin/member), resend or cancel invitations, change roles, remove members
 - Invite links (`/join/<token>`): role, expiry and usage limit; copy and revoke. Only owners can create admin links
 
+## Production
+
+With `NODE_ENV=production` the API refuses to start unless `RESEND_API_KEY` is set, `EMAIL_FROM` is on your own
+domain (not `resend.dev`) and `APP_URL` is https (`apps/api/src/env.ts`). The development fallbacks would otherwise
+fail quietly: emails printed to the log mean nobody can verify their address.
+
+Rate limits are on in production only, and are counted in memory per process:
+
+- `/api/auth/*`: Better Auth's own limiter, per client address (`rateLimit` in `apps/api/src/auth.ts`). Its built-in
+  rules cover sign-in, sign-up and password reset; the custom ones cover the other endpoints that send emails.
+- Everything else under `/api`: `rateLimit()` from `apps/api/src/lib/rate-limit.ts`, per signed-in user (or per address),
+  set up in `apps/api/src/index.ts`. Use it on a single route for something costly, like the avatar upload.
+
+Both take the client address from `X-Forwarded-For`, which Caddy sets. Without it every client would share one count,
+so keep the API behind the proxy.
+
+CI (`.github/workflows/ci.yml`) builds, typechecks and runs the API tests against Postgres on every pull request.
+
 ## Scripts
 
 | Command            | What it does                                             |

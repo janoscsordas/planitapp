@@ -16,6 +16,7 @@ import { messageRoutes } from "./routes/messages";
 import { notificationRoutes } from "./routes/notifications";
 import { taskRoutes } from "./routes/tasks";
 import { issueRoutes } from "./routes/issues";
+import { isWrite, rateLimit } from "./lib/rate-limit";
 import { closeAllSockets, startRealtime, websocket, type SocketData } from "./realtime/hub";
 import { upgradeToWebSocket } from "./realtime/upgrade";
 
@@ -38,6 +39,11 @@ app.get("/health", async (c) => {
 app.route("/uploads", uploadRoutes);
 
 app.use(sessionMiddleware);
+
+// Per signed-in user (or per address). Far above what a person clicking around does, low enough that a script can't
+// flood a project's chat or the database. Only in production, like Better Auth's own limits.
+app.use(rateLimit({ window: 60, max: 600 }));
+app.use(rateLimit({ window: 60, max: 120 }, { only: isWrite }));
 
 // Everything chained here is part of the typed RPC client (`AppType`) used by the web app.
 export const routes = app

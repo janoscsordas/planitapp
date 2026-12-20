@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
+import { ErrorPage } from "@/components/error-page";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { routeTree } from "./routeTree.gen";
@@ -19,6 +20,17 @@ const router = createRouter({
   scrollRestoration: true,
   // The signed-in pages scroll inside this element instead of the window (see routes/$orgSlug.tsx).
   scrollToTopSelectors: ["#app-scroll"],
+  defaultErrorComponent: ErrorPage,
+});
+
+// After a deploy, tabs that were already open ask for page chunks that are no longer there. Reloading gets the new
+// version; once per minute at most, so a chunk that's really broken shows the error page instead of reloading forever.
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("planit-chunk-reload") ?? 0);
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem("planit-chunk-reload", String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
 });
 
 declare module "@tanstack/react-router" {
