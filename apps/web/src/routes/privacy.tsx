@@ -59,7 +59,7 @@ function PrivacyPage() {
           data="IP-cím, a böngésző azonosító szövege (user agent), a bejelentkezés ideje és a munkamenet lejárata."
           purpose="Bejelentkezve tartjuk, és felismerjük a gyanús belépéseket."
           basis="Jogos érdek (GDPR 6. cikk (1) f) pont): a fiókok és a szolgáltatás biztonsága."
-          keptFor="Kijelentkezésig, vagy amíg a munkamenet lejár (7 nap használat nélkül)."
+          keptFor="Kijelentkezésig, vagy amíg a munkamenet lejár (7 nap használat nélkül). A lejárt munkameneteket óránként töröljük."
         />
         <DataRow
           title="Projektek és a bennük létrehozott tartalom"

@@ -122,6 +122,7 @@ CI (`.github/workflows/ci.yml`) builds, typechecks and runs the API tests agains
 Who runs the service, where it's hosted and how long logs and backups are kept are all in `apps/web/src/lib/legal.ts`;
 values still in `[brackets]` show highlighted on the pages. The privacy policy describes what the app actually stores
 and for how long: when that changes, update `apps/web/src/routes/privacy.tsx` with it.
+Expired sessions and verification links are deleted every hour by `apps/api/src/lib/cleanup.ts`, as the policy says.
 
 ## Scripts
 
