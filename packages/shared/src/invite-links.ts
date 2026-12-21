@@ -11,10 +11,8 @@ export const INVITE_LINK_EXPIRY_OPTIONS = [
 export const INVITE_LINK_MAX_USES_OPTIONS = [
   { value: "unlimited", label: "Korlátlan" },
   { value: "1", label: "1 használat" },
+  { value: "3", label: "3 használat" },
   { value: "5", label: "5 használat" },
-  { value: "10", label: "10 használat" },
-  { value: "25", label: "25 használat" },
-  { value: "100", label: "100 használat" },
 ] as const;
 
 export const createInviteLinkSchema = z.object({

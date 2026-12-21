@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { INVITABLE_ROLES, INVITE_LINK_EXPIRY_OPTIONS, INVITE_LINK_MAX_USES_OPTIONS, roleLabel } from "@planit/shared";
+import { FREE_MEMBER_LIMIT, INVITABLE_ROLES, INVITE_LINK_EXPIRY_OPTIONS, INVITE_LINK_MAX_USES_OPTIONS, roleLabel } from "@planit/shared";
 import { api, inOrg, unwrap } from "@/lib/api";
 import { cn, errorMessage } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,13 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup } from "@/co
 import { SelectField } from "@/components/form-fields";
 import { LoadingButton } from "@/components/loading-button";
 import { SectionBody, SectionCard } from "@/components/section-card";
+import { StatusAlert } from "@/components/status-alert";
 import { dangerGhost, formatDate, rowActions, rowClass } from "./shared";
 
 /** Why an invite link no longer works. */
 const linkProblems = { revoked: "visszavonva", expired: "lejárt", used_up: "elérte a felhasználási korlátot" };
 
-export function InviteLinksCard({ organizationId, isOwner }: { organizationId: string; isOwner: boolean }) {
+export function InviteLinksCard({ organizationId, isOwner, full }: { organizationId: string; isOwner: boolean; full: boolean }) {
   const queryClient = useQueryClient();
   const queryKey = ["invite-links", organizationId];
   const links = useQuery({ queryKey, queryFn: () => unwrap(api["invite-links"].$get({}, inOrg(organizationId))) });
@@ -66,6 +67,12 @@ export function InviteLinksCard({ organizationId, isOwner }: { organizationId: s
   return (
     <SectionCard title="Meghívólinkek" description="A link birtokában bejelentkezés után bárki csatlakozhat. Oszd meg a csapatoddal.">
       <SectionBody>
+        {full ? (
+          <StatusAlert tone="info">
+            A projekt betelt (legfeljebb {FREE_MEMBER_LIMIT} tag), ezért a meghívólinkekkel most senki sem tud csatlakozni. Ha valaki kilép
+            vagy eltávolítod, a linkek újra működnek.
+          </StatusAlert>
+        ) : (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -80,6 +87,7 @@ export function InviteLinksCard({ organizationId, isOwner }: { organizationId: s
             Link létrehozása
           </LoadingButton>
         </form>
+        )}
       </SectionBody>
 
       {links.data && links.data.links.length > 0 && (
