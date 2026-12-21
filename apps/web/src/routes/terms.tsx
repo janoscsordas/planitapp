@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { FREE_ORGANIZATION_LIMIT } from "@planit/shared";
+import { FREE_MEMBER_LIMIT, FREE_ORGANIZATION_LIMIT } from "@planit/shared";
 import { Details, Fill, LegalPage, List, Section } from "@/components/legal/legal-page";
 import { hosting, operator } from "@/lib/legal";
 
@@ -107,6 +107,7 @@ function TermsPage() {
         <List>
           <li>
             Minden felhasználó legfeljebb {FREE_ORGANIZATION_LIMIT} saját projektet hozhat létre ingyenesen. Más projektjeiben korlátlan számban lehet tag.
+            Egy ingyenes projektnek legfeljebb {FREE_MEMBER_LIMIT} tagja lehet, a tulajdonossal együtt.
           </li>
           <li>
             A projekt tulajdonosa dönti el, kit hív meg a projektbe, és milyen szerepkört ad neki. Ő felel azért, hogy csak olyan személyeket hívjon meg, akik

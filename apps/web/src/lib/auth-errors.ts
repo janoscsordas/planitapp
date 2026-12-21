@@ -1,4 +1,4 @@
-import { FREE_ORGANIZATION_LIMIT } from "@planit/shared";
+import { FREE_MEMBER_LIMIT, FREE_ORGANIZATION_LIMIT } from "@planit/shared";
 
 /** Hungarian messages for the Better Auth error codes users can run into. Other codes get the caller's fallback. */
 export const authErrors: Record<string, string> = {
@@ -30,7 +30,7 @@ export const authErrors: Record<string, string> = {
   ORGANIZATION_SLUG_ALREADY_TAKEN: "Ez az URL-azonosító már foglalt",
   INVALID_ORGANIZATION_SLUG: "Ez az URL-azonosító nem használható, válassz másikat",
   ORGANIZATION_NOT_FOUND: "A projekt nem található",
-  ORGANIZATION_MEMBERSHIP_LIMIT_REACHED: "A projekt elérte a maximális taglétszámot",
+  ORGANIZATION_MEMBERSHIP_LIMIT_REACHED: `A projekt betelt: az ingyenes csomagban legfeljebb ${FREE_MEMBER_LIMIT} tagja lehet`,
   YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS: `Az ingyenes csomagban legfeljebb ${FREE_ORGANIZATION_LIMIT} saját projekted lehet`,
   USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION: "Ez a felhasználó már tagja a projektnek",
   USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION: "Ezt a felhasználót már meghívták a projektbe",
@@ -48,7 +48,7 @@ export const authErrors: Record<string, string> = {
   YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE: "Ezzel a szerepkörrel nem hívhatsz meg senkit",
   YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION: "Nincs jogosultságod visszavonni a meghívót",
   INVITATION_NOT_FOUND: "A meghívó nem található",
-  INVITATION_LIMIT_REACHED: "Elérted a meghívók maximális számát",
+  INVITATION_LIMIT_REACHED: `A függő meghívókkal együtt legfeljebb ${FREE_MEMBER_LIMIT} tagja lehet a projektnek`,
   YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION: "Ez a meghívó nem neked szól",
   INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION: "A meghívód küldője már nem tagja a projektnek",
   EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION: "Előbb erősítsd meg az e-mail-címed",

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { roleLabel } from "@planit/shared";
+import { FREE_MEMBER_LIMIT, roleLabel } from "@planit/shared";
 import { api, unwrap } from "@/lib/api";
 import { refreshAuth, requireSession } from "@/lib/session";
 import { errorMessage } from "@/lib/utils";
@@ -40,7 +40,8 @@ function JoinPage() {
     );
   }
 
-  const { organization, role, memberCount, alreadyMember } = preview;
+  const { organization, role, memberCount, alreadyMember, full } = preview;
+  const closed = full && !alreadyMember;
 
   async function join() {
     setLoading(true);
@@ -74,9 +75,16 @@ function JoinPage() {
       }
     >
       {error && <StatusAlert>{error}</StatusAlert>}
-      <LoadingButton onClick={join} loading={loading}>
-        {alreadyMember ? "Projekt megnyitása" : "Csatlakozás"}
-      </LoadingButton>
+      {closed ? (
+        <StatusAlert tone="info">
+          Ez a projekt betelt: az ingyenes csomagban legfeljebb {FREE_MEMBER_LIMIT} tagja lehet. Szólj annak, aki a linket küldte, hogy
+          csináljon helyet.
+        </StatusAlert>
+      ) : (
+        <LoadingButton onClick={join} loading={loading}>
+          {alreadyMember ? "Projekt megnyitása" : "Csatlakozás"}
+        </LoadingButton>
+      )}
     </AuthPage>
   );
 }

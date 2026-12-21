@@ -3,6 +3,12 @@ import { z } from "zod";
 /** How many organizations a user on the free tier can own. There are no paid tiers yet, so it applies to everyone. */
 export const FREE_ORGANIZATION_LIMIT = 3;
 
+/**
+ * How many members a project on the free tier can have, its owner included. Pending email invitations count too when
+ * inviting, so that everyone invited can join. Projects that already had more keep their members.
+ */
+export const FREE_MEMBER_LIMIT = 8;
+
 /** Roles a member can hold inside an organization. Matches Better Auth's defaults. */
 export const ORG_ROLES = ["owner", "admin", "member"] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];

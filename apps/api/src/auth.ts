@@ -10,6 +10,7 @@ import { ipAddressOptions } from "./lib/client-ip";
 import { emails, sendEmailInBackground } from "./lib/email";
 import { publish, revalidateSockets } from "./realtime/hub";
 import {
+  FREE_MEMBER_LIMIT,
   FREE_ORGANIZATION_LIMIT,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -85,6 +86,16 @@ const appUrl = (path: string) => new URL(path, env.APP_URL).toString();
 async function hasReachedOrganizationLimit(userId: string) {
   const owned = await db.$count(schema.member, and(eq(schema.member.userId, userId), eq(schema.member.role, "owner")));
   return owned >= FREE_ORGANIZATION_LIMIT;
+}
+
+/**
+ * How many more people can be invited by email: the free member limit, less the members. Better Auth refuses an
+ * invitation when the organization already has this many pending (unexpired) ones, so members and pending invitations
+ * together stay within the limit. Without this, everyone could be invited and only the first few could join.
+ */
+async function invitationsLeft(organizationId: string) {
+  const members = await db.$count(schema.member, eq(schema.member.organizationId, organizationId));
+  return Math.max(0, FREE_MEMBER_LIMIT - members);
 }
 
 /** Organizations would be left without an owner, so owners must delete or hand them over first. */
@@ -239,6 +250,9 @@ export const auth = betterAuth({
     username({ minUsernameLength: USERNAME_MIN_LENGTH, maxUsernameLength: USERNAME_MAX_LENGTH }),
     organization({
       organizationLimit: (user) => hasReachedOrganizationLimit(user.id),
+      // Checked when someone joins: accepting an invitation, and invite links (routes/join.ts goes through addMember).
+      membershipLimit: FREE_MEMBER_LIMIT,
+      invitationLimit: ({ organization }) => invitationsLeft(organization.id),
       invitationExpiresIn: 60 * 60 * 48,
       cancelPendingInvitationsOnReInvite: true,
       requireEmailVerificationOnInvitation: true,

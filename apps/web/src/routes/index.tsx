@@ -1,7 +1,7 @@
 import { Suspense, lazy, type ReactNode } from "react";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { FREE_ORGANIZATION_LIMIT } from "@planit/shared";
+import { FREE_MEMBER_LIMIT, FREE_ORGANIZATION_LIMIT } from "@planit/shared";
 import { sessionQuery } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ const steps = [
 
 const freePlan = [
   `${FREE_ORGANIZATION_LIMIT} saját projekt`,
+  `Projektenként legfeljebb ${FREE_MEMBER_LIMIT} tag`,
   "Csatlakozás mások projektjeihez, korlátlanul",
   "Tábla- és listanézet",
   "Azonnal megjelenő változások",
@@ -47,7 +48,10 @@ const freePlan = [
 ];
 
 const questions = [
-  { q: "Meddig ingyenes?", a: `${FREE_ORGANIZATION_LIMIT} saját projektet tud a felhasználó ingyenesen készíteni.` },
+  {
+    q: "Meddig ingyenes?",
+    a: `${FREE_ORGANIZATION_LIMIT} saját projektet tud a felhasználó ingyenesen készíteni, egy projektnek pedig legfeljebb ${FREE_MEMBER_LIMIT} tagja lehet, a tulajdonossal együtt.`,
+  },
   { q: "Mi számít saját projektnek?", a: "Az, amelynek ön a tulajdonosa. Ha más projektjében adminisztrátor vagy tagként szerepel, az nem számít bele az ingyenes limitbe." },
   { q: "A csapattagjaimnak is regisztrálniuk kell?", a: "Igen, mindenkinek szükséges saját fiókot regisztrálnia." },
   { q: "Kell hozzá telepíteni valamit?", a: "Nem. A PlanitApp teljes mértékben a böngészőjében fut. Csak egy frissebb böngészőverzió szükséges." },
@@ -191,7 +195,8 @@ function LandingPage() {
                 <h3 className="text-xl font-semibold">PRO csomag</h3>
                 <p className="mt-4 text-2xl font-semibold tracking-tight text-muted-foreground">Még készül</p>
                 <p className="mt-3 text-pretty text-muted-foreground">
-                  Azoknak, akiknek {FREE_ORGANIZATION_LIMIT} saját projektnél többre van szükségük. Az ára és a tartalma még nem végleges.
+                  Azoknak, akiknek {FREE_ORGANIZATION_LIMIT} saját projektnél vagy projektenként {FREE_MEMBER_LIMIT} tagnál többre van szükségük. Az
+                  ára és a tartalma még nem végleges.
                 </p>
               </div>
             </div>

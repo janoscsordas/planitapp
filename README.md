@@ -91,7 +91,9 @@ For production, verify `planitapp.hu` in Resend and send from e.g. `PlanitApp <n
 - Landing page (`/`, signed out only): a working demo of the task board on sample data (`apps/web/src/components/landing`)
 - Projects page (`/projects`): everything the user owns or belongs to, pending invitations, create or join
 - Account settings open as a dialog from the user menu on any page (`?settings=profile`)
-- Free tier: a user can own up to 3 projects (`FREE_ORGANIZATION_LIMIT`); memberships don't count
+- Free tier: a user can own up to 3 projects (`FREE_ORGANIZATION_LIMIT`); memberships don't count. A project can have up to
+  8 members, its owner included (`FREE_MEMBER_LIMIT`): Better Auth refuses joins over it (invitations and invite links),
+  and email invitations when members and pending invitations together would go over it
 - Each project lives at its slug: `/<slug>`, `/<slug>/tasks`, `/<slug>/members`, … New top-level routes must be
   added to `RESERVED_SLUGS` (`packages/shared/src/auth.ts`), so no project can take them
 - Projects: create, switch, rename, delete, leave. The UI and URLs say "project"; in code, the API and the database

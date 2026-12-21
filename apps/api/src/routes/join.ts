@@ -1,6 +1,6 @@
 import { and, count, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { APIError } from "better-auth/api";
-import { INVITE_LINK_ERRORS, type InviteLinkError } from "@planit/shared";
+import { FREE_MEMBER_LIMIT, INVITE_LINK_ERRORS, type InviteLinkError } from "@planit/shared";
 import { auth } from "../auth";
 import { db } from "../db";
 import { inviteLink, member, organization } from "../db/schema";
@@ -49,11 +49,14 @@ export const joinRoutes = createRouter()
       .from(member)
       .where(eq(member.organizationId, found.organization.id));
 
+    const memberCount = members?.value ?? 0;
     return c.json(
       {
         organization: found.organization,
         role: found.link.role,
-        memberCount: members?.value ?? 0,
+        memberCount,
+        /** Joining would be refused (FREE_MEMBER_LIMIT), so the page can say so before anyone tries. */
+        full: memberCount >= FREE_MEMBER_LIMIT,
         alreadyMember: await isMember(found.organization.id, c.var.user!.id),
       },
       200,
