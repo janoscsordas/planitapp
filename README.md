@@ -158,8 +158,10 @@ and checks that the Docker image builds.
 
 `/privacy` (adatvédelmi tájékoztató) and `/terms` (ÁSZF, with the impresszum at `/terms#impresszum`) are public pages.
 Who runs the service, where it's hosted and how long logs and backups are kept are all in `apps/web/src/lib/legal.ts`;
-values still in `[brackets]` show highlighted on the pages. The privacy policy describes what the app actually stores
+values still in `[brackets]` show highlighted on the pages. The operator is a private person, so there are no company details. The privacy policy describes what the app actually stores
 and for how long: when that changes, update `apps/web/src/routes/privacy.tsx` with it.
+The cookie notice on the landing and auth pages (`apps/web/src/components/cookie-notice.tsx`) only informs: there are no
+cookies that need consent. Adding analytics or ads would mean asking for it first.
 Expired sessions and verification links are deleted every hour by `apps/api/src/lib/cleanup.ts`, as the policy says.
 
 ## Scripts

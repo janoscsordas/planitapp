@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { DataRow, Details, Fill, LegalPage, List, Section } from "@/components/legal/legal-page";
-import { emailTransferBasis, hosting, operator, retention } from "@/lib/legal";
+import { hosting, operator, retention, usTransferBasis } from "@/lib/legal";
 
 /*
  * Adatvédelmi tájékoztató (GDPR 13. cikk). It has to describe what the app really does: when the data the app keeps,
@@ -29,11 +29,10 @@ function PrivacyPage() {
           rows={[
             ["Név", <Fill value={operator.name} />],
             ["Cím", <Fill value={operator.address} />],
-            ["Nyilvántartási szám", <Fill value={operator.registrationNumber} />],
-            ["Adószám", <Fill value={operator.taxNumber} />],
             ["Adatvédelmi kérdések", mail(operator.privacyEmail)],
           ]}
         />
+        <p>A PlanitApp-ot magánszemély üzemelteti, nem cég vagy egyéni vállalkozó.</p>
         <p>Adatvédelmi tisztviselő kijelölésére nem vagyunk kötelesek, ezért ilyet nem neveztünk ki. Kérdéseivel a fenti e-mail-címen kereshet minket.</p>
       </Section>
 
@@ -123,9 +122,11 @@ function PrivacyPage() {
           </li>
           <li>
             E-mail-küldés: Resend, Inc. (Amerikai Egyesült Államok). A szolgáltatással kapcsolatos e-maileket küldi ki, ehhez megkapja a címzett e-mail-címét és
-            a levél tartalmát. Az adattovábbítás az EU-n kívülre ezen alapul: <Fill value={emailTransferBasis} />.
+            a levél tartalmát.
           </li>
+          <li>A feltöltött profilképek tárolása: Cloudflare, Inc. (Amerikai Egyesült Államok), a Cloudflare R2 szolgáltatással.</li>
         </List>
+        <p>Az amerikai adatfeldolgozókhoz történő adattovábbítás alapja: {usTransferBasis}.</p>
         <p>
           <strong className="text-foreground">GitHub.</strong> Ha GitHub-fiókkal jelentkezik be, a bejelentkezés a GitHub, Inc. (Amerikai Egyesült Államok)
           oldalán történik. A GitHub ilyenkor önálló adatkezelő, és a saját adatvédelmi szabályai szerint jár el.
@@ -133,13 +134,19 @@ function PrivacyPage() {
         <p>Hatóságnak vagy bíróságnak csak akkor adunk ki adatot, ha erre jogszabály kötelez.</p>
       </Section>
 
-      <Section title="4. Sütik és a böngészőben tárolt adatok">
+      <Section id="sutik" title="4. Sütik és a böngészőben tárolt adatok">
+        <p>Ezeket a sütiket használjuk:</p>
         <List>
-          <li>
-            Egy munkamenet-sütit használunk, amely bejelentkezve tartja. Enélkül a szolgáltatás nem működik, ezért ehhez nem kérünk hozzájárulást.
-          </li>
-          <li>A böngészője helyi tárolójában megjegyezzük, hogy világos vagy sötét megjelenést választott.</li>
+          <li>Munkamenet-süti: bejelentkezve tartja. Kijelentkezéskor törlődik, egyébként 7 nap használat nélkül lejár.</li>
+          <li>GitHub-bejelentkezés sütije: csak akkor jön létre, ha GitHub-fiókkal jelentkezik be, a bejelentkezést védi, és néhány perc után lejár.</li>
+          <li>Oldalsáv sütije: megjegyzi, hogy az oldalsávot nyitva vagy összecsukva használja. 7 nap után lejár.</li>
         </List>
+        <p>
+          A böngészője helyi tárolójában megjegyezzük, hogy világos vagy sötét megjelenést választott, hogy a feladatokat táblán vagy listában nézi, és hogy
+          bezárta a sütikről szóló tájékoztatást. Ezek addig maradnak meg, amíg a böngészőjében nem törli őket. Ha frissítés miatt újra kell tölteni az
+          oldalt, ennek idejét a lap bezárásáig jegyezzük meg.
+        </p>
+        <p>Ezek a működéshez vagy az ön által választott beállításokhoz kellenek, ezért nem kérünk hozzájárulást hozzájuk.</p>
         <p>Nem használunk analitikai, követő vagy hirdetési sütiket, és nem töltünk be külső szolgáltatótól betűtípust vagy szkriptet.</p>
       </Section>
 

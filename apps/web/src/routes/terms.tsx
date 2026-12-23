@@ -33,13 +33,11 @@ function TermsPage() {
         <Details
           rows={[
             ["Név", <Fill value={operator.name} />],
-            ["Székhely", <Fill value={operator.address} />],
-            ["Nyilvántartási szám", <Fill value={operator.registrationNumber} />],
-            ["Nyilvántartó hatóság", <Fill value={operator.registeredBy} />],
-            ["Adószám", <Fill value={operator.taxNumber} />],
+            ["Cím", <Fill value={operator.address} />],
             ["E-mail", mail(operator.email)],
           ]}
         />
+        <p>A PlanitApp-ot magánszemély üzemelteti, nem cég vagy egyéni vállalkozó, ezért nincs cégjegyzékszáma vagy nyilvántartási száma.</p>
         <p>A tárhelyszolgáltató adatai:</p>
         <Details
           rows={[
