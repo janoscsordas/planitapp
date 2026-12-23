@@ -17,7 +17,11 @@ function wasDismissed() {
  * nothing but necessary cookies and the visitor's own settings (listed in routes/privacy.tsx, section 4). Analytics or
  * marketing cookies would need a real choice here, and must not be set before the visitor accepts them.
  *
- * Goes last on the page: being sticky, it stays in view but takes up its own space, so it never hides the end of a form.
+ * The file isn't named after cookies on purpose: its name ends up in the built chunk's URL, and ad blockers block
+ * "/cookie-notice-", which would break every page that imports it.
+ *
+ * Looks like a toast, but stays until its button is clicked. Goes last on the page: being sticky, it stays in view but
+ * takes up its own space, so it never hides the end of a form.
  */
 export function CookieNotice() {
   const [dismissed, setDismissed] = useState(wasDismissed);
@@ -33,8 +37,8 @@ export function CookieNotice() {
   }
 
   return (
-    <section aria-label="Tájékoztatás a sütikről" className="sticky bottom-0 z-40 border-t bg-background">
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
+    <section aria-label="Tájékoztatás a sütikről" className="pointer-events-none sticky bottom-0 z-40 flex justify-end p-4">
+      <div className="pointer-events-auto grid w-full gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg sm:max-w-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4">
         <p className="text-sm text-pretty text-muted-foreground">
           Csak a működéshez és a beállítások megjegyzéséhez használunk sütiket, követésre és hirdetésre nem.{" "}
           {/* In a new tab, so what's typed into a form stays. */}
@@ -42,8 +46,8 @@ export function CookieNotice() {
             Részletek
           </Link>
         </p>
-        <Button size="sm" onClick={dismiss}>
-          Rendben
+        <Button size="sm" onClick={dismiss} className="justify-self-end">
+          Elfogadom
         </Button>
       </div>
     </section>

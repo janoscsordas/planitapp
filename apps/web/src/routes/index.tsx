@@ -5,7 +5,7 @@ import { FREE_MEMBER_LIMIT, FREE_ORGANIZATION_LIMIT } from "@planit/shared";
 import { sessionQuery } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { CookieNotice } from "@/components/cookie-notice";
+import { CookieNotice } from "@/components/storage-info";
 import { DeadlinesDemo, InviteDemo, RolesDemo } from "@/components/landing/feature-demos";
 import { GreenShapes } from "@/components/landing/green-shapes";
 import { SyncedScreens } from "@/components/landing/synced-screens";
