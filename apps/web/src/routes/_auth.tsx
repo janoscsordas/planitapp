@@ -1,4 +1,5 @@
 import { Link, Outlet, createFileRoute, useMatch } from "@tanstack/react-router";
+import { CookieNotice } from "@/components/cookie-notice";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderUserMenu } from "@/components/account/user-menu";
@@ -7,25 +8,28 @@ import { cn } from "@/lib/utils";
 /** Split layout shared by sign-in, sign-up, onboarding and email landing pages. */
 export const Route = createFileRoute("/_auth")({
   component: () => (
-    <div className="grid min-h-dvh lg:grid-cols-[minmax(28rem,2fr)_3fr]">
-      <div className="flex flex-col border-r bg-background">
-        <header className="flex items-center justify-between px-6 py-5">
-          <Link to="/">
-            <Logo />
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <OnboardingUserMenu />
-          </div>
-        </header>
-        <main className="flex flex-1 items-center justify-center px-6 py-10">
-          <div className="w-full max-w-sm">
-            <Outlet />
-          </div>
-        </main>
+    <>
+      <div className="grid min-h-dvh lg:grid-cols-[minmax(28rem,2fr)_3fr]">
+        <div className="flex flex-col border-r bg-background">
+          <header className="flex items-center justify-between px-6 py-5">
+            <Link to="/">
+              <Logo />
+            </Link>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <OnboardingUserMenu />
+            </div>
+          </header>
+          <main className="flex flex-1 items-center justify-center px-6 py-10">
+            <div className="w-full max-w-sm">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+        <BrandPanel />
       </div>
-      <BrandPanel />
-    </div>
+      <CookieNotice />
+    </>
   ),
 });
 
