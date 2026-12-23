@@ -1,5 +1,5 @@
 import { Link, Outlet, createFileRoute, useMatch } from "@tanstack/react-router";
-import { CookieNotice } from "@/components/cookie-notice";
+import { CookieNotice } from "@/components/storage-info";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderUserMenu } from "@/components/account/user-menu";
